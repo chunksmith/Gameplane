@@ -70,7 +70,7 @@ export function Sidebar({
   const isActive = (to: string): boolean => {
     // /settings/theme sits outside /admin but belongs to the Settings
     // surface, so it lights up the Settings item.
-    if (to === "/admin" && pathname.startsWith("/settings/")) return true;
+    if ((to === "/admin" || to.startsWith("/settings/")) && pathname.startsWith("/settings/")) return true;
     const exact = to === "/" || navItems.some((group) =>
       group.items.some((o) => o.to !== to && o.to.startsWith(to + "/"))
     );

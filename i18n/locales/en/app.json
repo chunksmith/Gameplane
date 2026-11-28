@@ -1297,7 +1297,7 @@
   },
   "web.components.app_layout.settings": {
     "defaultMessage": "Settings",
-    "description": "Sidebar: navigation link to admin settings"
+    "description": "Sidebar: navigation link to the settings pages (admin settings, or personal integrations for non-admins)"
   },
   "web.components.app_layout.statistics": {
     "defaultMessage": "Statistics",

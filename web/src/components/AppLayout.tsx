@@ -177,6 +177,8 @@ export function AppLayout() {
     void navigate({ to: "/admin", search: { section: "telemetry" } });
   };
 
+  const settingsLabel = intl.formatMessage({ id: "web.components.app_layout.settings", defaultMessage: "Settings", description: "Sidebar: navigation link to the settings pages (admin settings, or personal integrations for non-admins)" });
+
   const navItems: SidebarNavGroup[] = [
     {
       label: intl.formatMessage({ id: "web.components.app_layout.general", defaultMessage: "General", description: "Sidebar: heading of the general navigation group" }),
@@ -190,6 +192,7 @@ export function AppLayout() {
         ...(assistant.data?.enabled ? [{ to: "/assistant", label: intl.formatMessage({ id: "web.components.app_layout.assistant", defaultMessage: "Assistant", description: "Sidebar: navigation link to the AI assistant" }), icon: Sparkles }] : []),
         ...(assistant.data?.linear ? [{ to: "/linear", label: intl.formatMessage({ id: "web.linear.nav", defaultMessage: "Linear", description: "Sidebar: navigation link to the Linear issues page" }), icon: LinearNavIcon as unknown as LucideIcon }] : []),
         { to: "/notifications", label: intl.formatMessage({ id: "web.components.app_layout.notifications", defaultMessage: "Notifications", description: "Sidebar: navigation link to the notifications page" }), icon: Bell, badge: feed.unread },
+        ...(can(me, "config:manage") ? [] : [{ to: "/settings/integrations", label: settingsLabel, icon: Settings }]),
       ],
     },
     {
@@ -210,9 +213,7 @@ export function AppLayout() {
         ...(can(me, "*")
           ? [{ to: "/admin/logs", label: intl.formatMessage({ id: "web.components.app_layout.system_logs", defaultMessage: "System logs", description: "Sidebar: navigation link to system logs" }), icon: Terminal }]
           : []),
-        ...(can(me, "config:manage")
-          ? [{ to: "/admin", label: intl.formatMessage({ id: "web.components.app_layout.settings", defaultMessage: "Settings", description: "Sidebar: navigation link to admin settings" }), icon: Settings }]
-          : []),
+        ...(can(me, "config:manage") ? [{ to: "/admin", label: settingsLabel, icon: Settings }] : []),
       ],
     },
   ];
