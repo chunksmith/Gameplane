@@ -577,7 +577,14 @@ token is the asset to protect.
   of scope in v1.
 - **Working copy.** `.git` (any path component) is hidden from and refused by
   `/files` (`403 git_dir`), so hooks and Git config cannot be planted through the
-  file API, and every Git command runs with `core.hooksPath=/dev/null`. The repo
+  file API, and every Git command runs with `core.hooksPath=/dev/null`.
+  **Accepted risk (2026-11-29):** `POST /repositories/{name}/shell`
+  (`repositories:write`, used by the assistant's `shell`, `grep` and `glob`)
+  runs `sh -c` in the agent container and can write `.git/config`. A
+  collaborator could plant `core.fsmonitor`, a filter driver or similar there,
+  and that command would run during another user's network Git command with
+  `GIT_ASKPASS` set, exposing that user's GitHub token. Grant
+  `repositories:write` only to people you would trust with your token. The repo
   agent runs non-root with a read-only root filesystem, no service account token
   and its own PVC; the games-namespace NetworkPolicies admit only the API and
   operator on 8090 and give it the same public-only egress as game pods

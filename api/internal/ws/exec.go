@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/remotecommand"
@@ -23,6 +24,7 @@ import (
 	"github.com/GameplanePanel/gameplane/api/internal/httperr"
 	"github.com/GameplanePanel/gameplane/api/internal/kube"
 	"github.com/GameplanePanel/gameplane/api/internal/messages"
+	"github.com/GameplanePanel/gameplane/api/internal/rbac"
 	"github.com/GameplanePanel/gameplane/api/internal/scope"
 )
 
@@ -53,11 +55,44 @@ func mountShell(r chi.Router, reg *kube.Registry, auditor *audit.Auditor) {
 			http.Error(w, "cluster unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		runShell(w, req, k, auditor)
+		runShell(w, req, k, auditor, serverShellTarget)
+	})
+	r.Post("/repositories/{name}/shell", func(w http.ResponseWriter, req *http.Request) {
+		grant, ok := rbac.RepositoryGrantFrom(req.Context())
+		var k *kube.Client
+		if reg != nil {
+			k = reg.Default()
+		}
+		if !ok || grant.Identity.Cluster != scope.DefaultCluster || k == nil || k.Config == nil || k.Typed == nil {
+			httperr.WriteMessage(w, req, messages.New(httperr.IDNotFound, nil))
+			return
+		}
+		runShell(w, req, k, auditor, repositoryShellTarget)
 	})
 }
 
-func runShell(w http.ResponseWriter, req *http.Request, k *kube.Client, auditor *audit.Auditor) {
+type shellTarget func(ctx context.Context, k *kube.Client, ns, name string) (*corev1.Pod, string, string, error)
+
+func serverShellTarget(ctx context.Context, k *kube.Client, ns, name string) (*corev1.Pod, string, string, error) {
+	pod, err := serverPod(ctx, k, ns, name)
+	if err != nil {
+		return nil, "", "", err
+	}
+	return pod, "game", dataMountPath(pod), nil
+}
+
+func repositoryShellTarget(ctx context.Context, k *kube.Client, ns, name string) (*corev1.Pod, string, string, error) {
+	pod, err := k.Typed.CoreV1().Pods(ns).Get(ctx, name+"-0", metav1.GetOptions{})
+	if err != nil {
+		return nil, "", "", fmt.Errorf("get repository pod %s/%s-0: %w", ns, name, err)
+	}
+	if pod.Labels["app.kubernetes.io/name"] != "gameplane-repo" || pod.Labels["app.kubernetes.io/instance"] != name {
+		return nil, "", "", apierrors.NewNotFound(corev1.Resource("pods"), pod.Name)
+	}
+	return pod, "agent", "/repo", nil
+}
+
+func runShell(w http.ResponseWriter, req *http.Request, k *kube.Client, auditor *audit.Auditor, target shellTarget) {
 	name := chi.URLParam(req, "name")
 	ns, err := scope.Resolve(req)
 	if err != nil {
@@ -68,7 +103,7 @@ func runShell(w http.ResponseWriter, req *http.Request, k *kube.Client, auditor 
 		httperr.WriteMessage(w, req, messages.New("server.ws.invalid_server_name", nil))
 		return
 	}
-	pod, err := serverPod(req.Context(), k, ns, name)
+	pod, container, dir, err := target(req.Context(), k, ns, name)
 	if err != nil {
 		httperr.Write(w, req, err)
 		return
@@ -80,7 +115,7 @@ func runShell(w http.ResponseWriter, req *http.Request, k *kube.Client, auditor 
 	}
 	ctx, cancel := context.WithTimeout(req.Context(), shellTimeout(body.TimeoutSeconds))
 	defer cancel()
-	out, err := execShell(ctx, k, pod, body.Command)
+	out, err := execShell(ctx, k, pod, container, dir, body.Command)
 	status := http.StatusOK
 	if err != nil {
 		status = http.StatusInternalServerError
@@ -128,15 +163,15 @@ func dataMountPath(pod *corev1.Pod) string {
 	return "/data"
 }
 
-func execShell(ctx context.Context, k *kube.Client, pod *corev1.Pod, command string) (shellResponse, error) {
+func execShell(ctx context.Context, k *kube.Client, pod *corev1.Pod, container, dir, command string) (shellResponse, error) {
 	target := k.Typed.CoreV1().RESTClient().Post().
 		Resource("pods").
 		Name(pod.Name).
 		Namespace(pod.Namespace).
 		SubResource("exec").
 		VersionedParams(&corev1.PodExecOptions{
-			Container: "game",
-			Command:   []string{"sh", "-c", shellScript, dataMountPath(pod), command},
+			Container: container,
+			Command:   []string{"sh", "-c", shellScript, dir, command},
 			Stdout:    true,
 			Stderr:    true,
 		}, scheme.ParameterCodec).

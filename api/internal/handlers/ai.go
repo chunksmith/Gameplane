@@ -127,6 +127,9 @@ type aiHandler struct {
 
 	streamMu sync.Mutex
 	streams  map[string]*aiStream
+
+	linearMu    sync.Mutex
+	linearConns map[string]*aiLinearConn
 }
 
 // MountAI wires the AI assistant routes; its tool calls replay through router with the caller's own session.

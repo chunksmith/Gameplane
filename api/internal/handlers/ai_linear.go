@@ -34,6 +34,7 @@ const (
 	aiLinearPrefix = "linear_"
 	aiLinearMethod = "LINEAR"
 	aiLinearRecent = 25
+	aiLinearIdle   = 10 * time.Minute
 )
 
 const aiLinearPrompt = `
@@ -43,6 +44,15 @@ Linear: tools named linear_* reach the team's Linear workspace through Linear's 
 type aiLinear struct {
 	session *mcp.ClientSession
 	tools   []*mcp.Tool
+	drop    func()
+	release func()
+}
+
+type aiLinearConn struct {
+	session *mcp.ClientSession
+	tools   []*mcp.Tool
+	used    time.Time
+	users   int
 }
 
 type aiBearer string
@@ -163,17 +173,13 @@ func (h *aiHandler) openLinear(ctx context.Context, user int64) *aiLinear {
 	if key == "" {
 		return nil
 	}
-	session, err := h.dialLinear(ctx, key)
+	conn, err := h.linearConn(ctx, key)
 	if err != nil {
 		slog.Warn("open linear", "err", err)
 		return nil
 	}
-	l := &aiLinear{session: session}
-	for tool, err := range session.Tools(ctx, nil) {
-		if err != nil {
-			slog.Warn("list linear tools", "err", err)
-			break
-		}
+	l := &aiLinear{session: conn.session, drop: func() { h.dropLinear(key, conn) }, release: func() { h.releaseLinear(key, conn) }}
+	for _, tool := range conn.tools {
 		if s.linearAllows(tool.Name) {
 			l.tools = append(l.tools, tool)
 		}
@@ -182,8 +188,59 @@ func (h *aiHandler) openLinear(ctx context.Context, user int64) *aiLinear {
 }
 
 func (l *aiLinear) close() {
-	if l != nil {
-		_ = l.session.Close()
+	if l != nil && l.release != nil {
+		l.release()
+	}
+}
+
+func (h *aiHandler) linearConn(ctx context.Context, key string) (*aiLinearConn, error) {
+	h.linearMu.Lock()
+	defer h.linearMu.Unlock()
+	now := time.Now()
+	for cached, conn := range h.linearConns {
+		if conn.users == 0 && now.Sub(conn.used) >= aiLinearIdle {
+			delete(h.linearConns, cached)
+			_ = conn.session.Close()
+		}
+	}
+	if conn := h.linearConns[key]; conn != nil {
+		conn.users++
+		return conn, nil
+	}
+	session, err := h.dialLinear(context.WithoutCancel(ctx), key)
+	if err != nil {
+		return nil, err
+	}
+	conn := &aiLinearConn{session: session, used: now, users: 1}
+	for tool, err := range session.Tools(ctx, nil) {
+		if err != nil {
+			_ = session.Close()
+			return nil, fmt.Errorf("list linear tools: %w", err)
+		}
+		conn.tools = append(conn.tools, tool)
+	}
+	if h.linearConns == nil {
+		h.linearConns = map[string]*aiLinearConn{}
+	}
+	h.linearConns[key] = conn
+	return conn, nil
+}
+
+func (h *aiHandler) dropLinear(key string, conn *aiLinearConn) {
+	h.linearMu.Lock()
+	defer h.linearMu.Unlock()
+	if h.linearConns[key] == conn {
+		delete(h.linearConns, key)
+	}
+}
+
+func (h *aiHandler) releaseLinear(key string, conn *aiLinearConn) {
+	h.linearMu.Lock()
+	defer h.linearMu.Unlock()
+	conn.users--
+	conn.used = time.Now()
+	if conn.users == 0 && h.linearConns[key] != conn {
+		_ = conn.session.Close()
 	}
 }
 
@@ -230,6 +287,9 @@ func (l *aiLinear) call(ctx context.Context, name string, args json.RawMessage) 
 	}
 	res, err := l.session.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: args})
 	if err != nil {
+		if l.drop != nil {
+			l.drop()
+		}
 		return "Linear: " + err.Error(), true
 	}
 	return aiResultText([]byte(aiMCPText(res))), res.IsError

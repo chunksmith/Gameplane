@@ -974,7 +974,8 @@ func isLargeTransferPath(method, path string) bool {
 			strings.HasSuffix(path, "/git/pull") ||
 			strings.HasSuffix(path, "/git/push") ||
 			strings.HasSuffix(path, "/git/commit") ||
-			strings.HasSuffix(path, "/deploy")
+			strings.HasSuffix(path, "/deploy") ||
+			strings.HasSuffix(path, "/shell")
 	}
 	if method == http.MethodPost && strings.HasPrefix(path, "/servers/") {
 		// Uploads stream their body on req.Context(). URL installs also

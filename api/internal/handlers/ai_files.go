@@ -53,7 +53,7 @@ func (s aiToolSpec) mcp() *mcp.Tool {
 var aiFileScope = map[string]any{
 	"file_path":  map[string]any{"type": "string", "description": "Absolute path inside the server's data volume, for example /plugins/Essentials/config.yml"},
 	"server":     map[string]any{"type": "string", "description": "Server name: another server than this conversation's own, or required when the conversation is not tied to one server"},
-	"repository": map[string]any{"type": "string", "description": "Repository name to work on instead of this conversation's own (file tools only). file_path is then relative to the repository root"},
+	"repository": map[string]any{"type": "string", "description": "Repository name to work on instead of this conversation's own. file_path is then relative to the repository root"},
 	"namespace":  map[string]any{"type": "string", "description": "The server's or repository's namespace; only with server or repository"},
 	"cluster":    map[string]any{"type": "string", "description": "The server's cluster when it is not \"local\"; only with server"},
 }
@@ -77,12 +77,19 @@ func aiScopedSpec(name, description string, required []string, extra map[string]
 }
 
 var aiShellProperties = map[string]any{
-	"command":           map[string]any{"type": "string", "description": "The shell command, run with sh -c in the data volume folder"},
+	"command":           map[string]any{"type": "string", "description": "The shell command, run with sh -c in the data volume folder or the repository root"},
 	"timeout_seconds":   map[string]any{"type": "integer", "description": "Stop the command after this many seconds (default 30)"},
 	"run_in_background": map[string]any{"type": "boolean", "description": "Start the command in the background and return a job id at once; read it later with shell_output. Use it for commands that run longer than a minute, such as a test boot or a long download."},
 	"server":            aiFileScope["server"],
+	"repository":        aiFileScope["repository"],
 	"namespace":         aiFileScope["namespace"],
 	"cluster":           aiFileScope["cluster"],
+}
+
+func aiShellSpec(name, description string, required []string, extra map[string]any) aiToolSpec {
+	spec := aiScopedSpec(name, description, required, extra)
+	spec.properties["repository"] = aiFileScope["repository"]
+	return spec
 }
 
 var aiTools = []aiToolSpec{
@@ -108,23 +115,23 @@ var aiTools = []aiToolSpec{
 		"offset": map[string]any{"type": "integer", "description": "First line of entry to show, 1-based (default 1)"},
 		"limit":  map[string]any{"type": "integer", "description": "Number of lines of entry to show (default: the rest of the entry)"},
 	}),
-	{name: aiShell, description: "Run a shell command (sh -c) in the server's game container, inside its data volume: the same files read_file shows, so read_file's /plugins is ./plugins here. Use it like a terminal to search and inspect: grep -rn, find, ls -la, head, tail, wc, unzip -l some.jar, unzip -p some.jar plugin.yml. Returns the exit code, stdout and stderr; a command stops after timeout_seconds (default 30). Change files with edit_file or write_file, not with shell redirects or sed. Available programs depend on the game image; when one is missing, use read_file or read_archive instead. Set run_in_background for long commands and follow them with shell_output.", properties: aiShellProperties, required: []string{"command"}},
-	aiScopedSpec(aiGrep, "Search file contents in a server's data volume with an extended regular expression, like grep -rn. path is the folder or file to search (default /), glob limits the files by name (for example *.yml), files_only lists matching files instead of lines. Returns the matching lines as path:line:text. Use it instead of shell grep.", []string{"pattern"}, map[string]any{
+	{name: aiShell, description: "Run a shell command (sh -c) in the server's game container inside its data volume, or in a repository's agent container at the repository root: the same files read_file shows, so read_file's /plugins is ./plugins here. Use it like a terminal to search and inspect: grep -rn, find, ls -la, head, tail, wc, unzip -l some.jar, unzip -p some.jar plugin.yml. Returns the exit code, stdout and stderr; a command stops after timeout_seconds (default 30). Change files with edit_file or write_file, not with shell redirects or sed. Available programs depend on the game image; when one is missing, use read_file or read_archive instead. Set run_in_background for long commands and follow them with shell_output.", properties: aiShellProperties, required: []string{"command"}},
+	aiShellSpec(aiGrep, "Search file contents in a server's data volume or a repository with an extended regular expression, like grep -rn. path is the folder or file to search (default /), glob limits the files by name (for example *.yml), files_only lists matching files instead of lines. Returns the matching lines as path:line:text. Use it instead of shell grep.", []string{"pattern"}, map[string]any{
 		"pattern":     map[string]any{"type": "string", "description": "Extended regular expression to search for"},
 		"path":        map[string]any{"type": "string", "description": "Folder or file to search, for example /plugins (default /)"},
 		"glob":        map[string]any{"type": "string", "description": "Only search files whose name matches, for example *.yml"},
 		"ignore_case": map[string]any{"type": "boolean", "description": "Match regardless of case"},
 		"files_only":  map[string]any{"type": "boolean", "description": "List the matching file paths instead of lines"},
 	}),
-	aiScopedSpec(aiGlob, "Find files in a server's data volume by name pattern, like Claude Code's Glob: * matches within one folder, ** across folders, for example plugins/**/*.yml. path is the folder to start from (default /). Returns the matching paths.", []string{"pattern"}, map[string]any{
+	aiShellSpec(aiGlob, "Find files in a server's data volume or a repository by name pattern, like Claude Code's Glob: * matches within one folder, ** across folders, for example plugins/**/*.yml. path is the folder to start from (default /). Returns the matching paths.", []string{"pattern"}, map[string]any{
 		"pattern": map[string]any{"type": "string", "description": "Name pattern, for example plugins/**/*.yml or *.jar"},
 		"path":    map[string]any{"type": "string", "description": "Folder to start from (default /)"},
 	}),
-	aiScopedSpec(aiJobOutput, "Show the status and the output of a background shell job. wait_seconds waits for the job to finish first.", []string{"job_id"}, map[string]any{
+	aiShellSpec(aiJobOutput, "Show the status and the output of a background shell job. wait_seconds waits for the job to finish first.", []string{"job_id"}, map[string]any{
 		"job_id":       map[string]any{"type": "string", "description": "The job id that shell returned"},
 		"wait_seconds": map[string]any{"type": "integer", "description": "Wait up to this many seconds for the job to finish"},
 	}),
-	aiScopedSpec(aiJobStop, "Stop a background shell job.", []string{"job_id"}, map[string]any{
+	aiShellSpec(aiJobStop, "Stop a background shell job.", []string{"job_id"}, map[string]any{
 		"job_id": map[string]any{"type": "string", "description": "The job id that shell returned"},
 	}),
 	{name: aiWebFetch, description: "Fetch a public web page or file over http or https and return it as text (HTML tags removed); offset skips that many characters. Private, cluster and metadata addresses are blocked.", properties: map[string]any{
@@ -227,6 +234,10 @@ func aiCheckFile(conv aiConversation, in aiFileInput) error {
 	if !strings.HasPrefix(in.Path, "/") {
 		return errors.New("file_path must be an absolute path inside the server's data volume")
 	}
+	return aiCheckTarget(conv, in)
+}
+
+func aiCheckTarget(conv aiConversation, in aiFileInput) error {
 	if in.Repository != "" && in.Server != "" {
 		return errors.New("pass server or repository, not both")
 	}
@@ -270,11 +281,11 @@ func (h *aiHandler) shell(ctx context.Context, conv aiConversation, creds aiCred
 }
 
 func (h *aiHandler) runShell(ctx context.Context, conv aiConversation, creds aiCreds, in aiFileInput, command string, timeout int) (aiShellResult, string) {
-	if err := aiCheckServer(conv, in); err != nil {
+	if err := aiCheckTarget(conv, in); err != nil {
 		return aiShellResult{}, err.Error()
 	}
 	call := aiFileCall(conv, http.MethodPost, "", in)
-	call.Path = "/servers/" + cmp.Or(conv.Server, in.Server) + "/shell"
+	call.Path = strings.TrimSuffix(call.Path, "/files/") + "/shell"
 	delete(call.Query, "path")
 	body, err := json.Marshal(map[string]any{"command": command, "timeoutSeconds": timeout})
 	if err != nil {

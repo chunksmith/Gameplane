@@ -198,3 +198,25 @@ func TestAILinearLinks(t *testing.T) {
 		t.Fatalf("bad repository = %d %s", rr.Code, rr.Body.String())
 	}
 }
+
+func TestAILinearSessionReused(t *testing.T) {
+	f, calls := linearFixture(t)
+	dial, dials := f.h.dialLinear, 0
+	f.h.dialLinear = func(ctx context.Context, key string) (*mcp.ClientSession, error) {
+		dials++
+		return dial(ctx, key)
+	}
+	first := f.h.openLinear(context.Background(), 1)
+	second := f.h.openLinear(context.Background(), 1)
+	if first == nil || second == nil || dials != 1 {
+		t.Fatalf("open twice: first=%v second=%v dials=%d", first, second, dials)
+	}
+	first.close()
+	if _, failed := second.call(context.Background(), aiLinearPrefix+"list_teams", nil); failed || len(calls.args("list_teams")) != 1 {
+		t.Fatalf("shared session unusable after the first handle closed")
+	}
+	second.close()
+	if conn := f.h.linearConns["lin_test"]; conn == nil || conn.users != 0 {
+		t.Fatalf("idle session not kept: %+v", conn)
+	}
+}

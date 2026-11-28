@@ -76,7 +76,7 @@
 ### Assistant
 
 - `ai_conversations` gets a `repository` column (new common migration). A repository-scoped conversation may call only `/repositories/{repo}/files/*` and `/repositories/{repo}/git/*`.
-- File tools (`read_file`, `edit_file`, `write_file`) target the repository. New tools `git_status`, `git_diff`, `git_log`, `git_commit` and `git_push`. `git_push`, `git_pull`, discard, reset and revert always need approval, in every permission mode except `bypassPermissions`. There is no `shell` tool in repository scope.
+- File tools (`read_file`, `edit_file`, `write_file`) target the repository. New tools `git_status`, `git_diff`, `git_log`, `git_commit` and `git_push`. `git_push`, `git_pull`, discard, reset and revert always need approval, in every permission mode except `bypassPermissions`. `shell`, `grep`, `glob`, `shell_output` and `shell_stop` run in the repository's agent container at `/repo` through `POST /repositories/{name}/shell` (`repositories:write`, audited; revised 2026-11-29, maintainer decision: searching a repository folder by folder through `files/list` was too slow). The shell can reach `.git`, which weakens the working-copy protection in `docs/security.md`.
 - Assistant Git calls run with the user's own token, as their dashboard calls do.
 
 ### Web
