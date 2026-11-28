@@ -58,6 +58,10 @@ func mountShell(r chi.Router, reg *kube.Registry, auditor *audit.Auditor) {
 		runShell(w, req, k, auditor, serverShellTarget)
 	})
 	r.Post("/repositories/{name}/shell", func(w http.ResponseWriter, req *http.Request) {
+		if c := strings.TrimSpace(req.URL.Query().Get("cluster")); c != "" && c != scope.DefaultCluster {
+			httperr.WriteMessage(w, req, messages.New(httperr.IDForbidden, nil))
+			return
+		}
 		grant, ok := rbac.RepositoryGrantFrom(req.Context())
 		var k *kube.Client
 		if reg != nil {
