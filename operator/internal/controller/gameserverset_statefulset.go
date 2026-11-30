@@ -659,6 +659,13 @@ func rolloutPlan(
 	held map[string]bool, minReady time.Duration,
 ) ([]*corev1.Pod, time.Duration) {
 	var doomed []*corev1.Pod
+	for ordinal := start; ordinal < start+replicas; ordinal++ {
+		podName := fmt.Sprintf("%s-%d", name, ordinal)
+		pod := pods[podName]
+		if pod != nil && pod.DeletionTimestamp == nil && !current(pod) && !held[podName] && gameRestarting(pod) {
+			doomed = append(doomed, pod)
+		}
+	}
 	for ordinal := start + replicas - 1; ordinal >= start; ordinal-- {
 		podName := fmt.Sprintf("%s-%d", name, ordinal)
 		pod := pods[podName]
@@ -666,7 +673,9 @@ func rolloutPlan(
 			return doomed, rolloutRequeue
 		}
 		if !current(pod) {
-			doomed = append(doomed, pod)
+			if !slices.Contains(doomed, pod) {
+				doomed = append(doomed, pod)
+			}
 			if held[podName] {
 				continue
 			}
@@ -680,4 +689,13 @@ func rolloutPlan(
 		}
 	}
 	return doomed, 0
+}
+
+func gameRestarting(pod *corev1.Pod) bool {
+	for _, status := range pod.Status.ContainerStatuses {
+		if status.Name == gameContainerName {
+			return status.RestartCount > 0 && (status.State.Running == nil || status.Started == nil || !*status.Started)
+		}
+	}
+	return false
 }

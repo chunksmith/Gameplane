@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -37,6 +38,35 @@ func TestRolloutPlanDeletesHighestOldPod(t *testing.T) {
 	doomed, requeue = rolloutPlan("set", 0, 3, pods, currentIs("new"), nil, 20*time.Second)
 	if len(doomed) != 0 || requeue <= 0 {
 		t.Fatalf("waits for minReady: doomed=%v requeue=%v", doomed, requeue)
+	}
+}
+
+func withGame(pod *corev1.Pod, status corev1.ContainerStatus) *corev1.Pod {
+	status.Name = gameContainerName
+	pod.Status.ContainerStatuses = []corev1.ContainerStatus{status}
+	return pod
+}
+
+func TestRolloutPlanReplacesRestartingOldPodsFirst(t *testing.T) {
+	started, booting := true, false
+	crashLoop := corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}
+	running := corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
+	pods := map[string]*corev1.Pod{
+		"set-0": withGame(readyPod("set-0", "old", time.Hour), corev1.ContainerStatus{RestartCount: 2, State: crashLoop}),
+		"set-1": withGame(readyPod("set-1", "old", time.Hour), corev1.ContainerStatus{RestartCount: 1, State: running, Started: &booting}),
+		"set-2": withGame(readyPod("set-2", "old", time.Hour), corev1.ContainerStatus{RestartCount: 3, State: running, Started: &started}),
+		"set-3": withGame(readyPod("set-3", "old", time.Hour), corev1.ContainerStatus{State: running, Started: &booting}),
+		"set-4": withGame(readyPod("set-4", "old", time.Hour), corev1.ContainerStatus{RestartCount: 1, State: crashLoop}),
+		"set-5": withGame(readyPod("set-5", "new", time.Hour), corev1.ContainerStatus{RestartCount: 1, State: crashLoop}),
+		"set-6": readyPod("set-6", "old", time.Hour),
+	}
+	doomed, requeue := rolloutPlan("set", 0, 7, pods, currentIs("new"), map[string]bool{"set-4": true}, 0)
+	var names []string
+	for _, pod := range doomed {
+		names = append(names, pod.Name)
+	}
+	if !slices.Equal(names, []string{"set-0", "set-1", "set-6"}) || requeue != rolloutRequeue {
+		t.Fatalf("doomed=%v requeue=%v", names, requeue)
 	}
 }
 
