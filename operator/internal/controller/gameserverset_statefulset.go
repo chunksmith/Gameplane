@@ -30,6 +30,9 @@ const (
 	holdContainerName      = "hold"
 	placementRequeue       = 5 * time.Second
 	rolloutRequeue         = 10 * time.Second
+	rolloutModeAnnotation  = "gameplane.local/rollout"
+	rolloutModeManual      = "manual"
+	restartedAtAnnotation  = "kubectl.kubernetes.io/restartedAt"
 )
 
 func (r *GameServerSetReconciler) reconcileStatefulSetMode(
@@ -622,6 +625,7 @@ func (r *GameServerSetReconciler) rolloutStatefulSet(
 	current := func(pod *corev1.Pod) bool {
 		return pod.Labels[appsv1.ControllerRevisionHashLabelKey] == sts.Status.UpdateRevision
 	}
+	due := rolloutDue(set.Annotations, sts.Spec.Template.Annotations)
 
 	var updated int32
 	updatedAvailable := false
@@ -639,9 +643,10 @@ func (r *GameServerSetReconciler) rolloutStatefulSet(
 		updatedAvailable = updatedAvailable || available
 	}
 
-	doomed, requeue := rolloutPlan(set.Name, start, *sts.Spec.Replicas, pods, current, held, minReady)
+	doomed, requeue := rolloutPlan(set.Name, start, *sts.Spec.Replicas, pods, current, due, held, minReady)
+	settled := func(pod *corev1.Pod) bool { return current(pod) || !due(pod) }
 	if err := r.reconcileServing(ctx, set, pods, servingInputs{
-		current: current, held: held, doomed: doomed, updatedAvailable: updatedAvailable, minReady: minReady,
+		current: settled, held: held, doomed: doomed, updatedAvailable: updatedAvailable, minReady: minReady,
 	}); err != nil {
 		return updated, 0, err
 	}
@@ -655,7 +660,7 @@ func (r *GameServerSetReconciler) rolloutStatefulSet(
 }
 
 func rolloutPlan(
-	name string, start, replicas int32, pods map[string]*corev1.Pod, current func(*corev1.Pod) bool,
+	name string, start, replicas int32, pods map[string]*corev1.Pod, current, due func(*corev1.Pod) bool,
 	held map[string]bool, minReady time.Duration,
 ) ([]*corev1.Pod, time.Duration) {
 	var doomed []*corev1.Pod
@@ -673,6 +678,9 @@ func rolloutPlan(
 			return doomed, rolloutRequeue
 		}
 		if !current(pod) {
+			if !held[podName] && !due(pod) {
+				continue
+			}
 			if !slices.Contains(doomed, pod) {
 				doomed = append(doomed, pod)
 			}
@@ -689,6 +697,14 @@ func rolloutPlan(
 		}
 	}
 	return doomed, 0
+}
+
+func rolloutDue(setAnnotations, templateAnnotations map[string]string) func(*corev1.Pod) bool {
+	manual := setAnnotations[rolloutModeAnnotation] == rolloutModeManual
+	restartedAt := templateAnnotations[restartedAtAnnotation]
+	return func(pod *corev1.Pod) bool {
+		return !manual || pod.Annotations[restartedAtAnnotation] != restartedAt
+	}
 }
 
 func gameRestarting(pod *corev1.Pod) bool {

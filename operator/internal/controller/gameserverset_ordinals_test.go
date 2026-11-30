@@ -35,13 +35,13 @@ func TestRolloutPlanStartOrdinal(t *testing.T) {
 		"set-2": readyPod("set-2", "old", time.Hour),
 		"set-3": readyPod("set-3", "new", time.Hour),
 	}
-	doomed, _ := rolloutPlan("set", 1, 3, pods, currentIs("new"), nil, 0)
+	doomed, _ := rolloutPlan("set", 1, 3, pods, currentIs("new"), always, nil, 0)
 	if len(doomed) != 1 || doomed[0].Name != "set-2" {
 		t.Fatalf("doomed = %v, want set-2", doomed)
 	}
 	pods["set-2"] = readyPod("set-2", "new", time.Hour)
 	pods["set-1"] = readyPod("set-1", "new", time.Hour)
-	if doomed, requeue := rolloutPlan("set", 1, 3, pods, currentIs("new"), nil, 0); len(doomed) != 0 || requeue != 0 {
+	if doomed, requeue := rolloutPlan("set", 1, 3, pods, currentIs("new"), always, nil, 0); len(doomed) != 0 || requeue != 0 {
 		t.Errorf("finished rollout doomed=%v requeue=%v", doomed, requeue)
 	}
 }
