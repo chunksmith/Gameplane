@@ -77,6 +77,12 @@ server {
     # the agent's default 256 MiB per-file limit leaves room for framing.
     client_max_body_size 512m;
 
+    gzip on;
+    gzip_proxied any;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types application/json application/javascript text/css image/svg+xml;
+
     # The built SPA lives here (copied from web/dist in the Dockerfile).
     root   /usr/share/nginx/html;
 
