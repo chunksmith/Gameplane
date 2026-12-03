@@ -1791,6 +1791,10 @@
     "defaultMessage": "Recent issues",
     "description": "Assistant mention menu: heading above the recently updated Linear issues; keep it short"
   },
+  "web.components.assistant.mentions.skill": {
+    "defaultMessage": "/{name}",
+    "description": "Assistant message box: autocomplete option that runs an admin-uploaded skill; {name} is the skill name"
+  },
   "web.components.assistant.message_queue.queued": {
     "defaultMessage": "Queued: sends when the current reply finishes",
     "description": "Assistant chat: muted note under messages typed while Claude is still working, saying they are sent once the current reply ends"

@@ -402,7 +402,12 @@ func (h *aiHandler) ready(w http.ResponseWriter, req *http.Request) (aiSettings,
 func (h *aiHandler) status(w http.ResponseWriter, req *http.Request) {
 	key, _ := h.key(req.Context())
 	s := h.settings(req.Context())
+	skills := make([]string, 0, len(s.Skills))
+	for _, skill := range s.Skills {
+		skills = append(skills, skill.Name)
+	}
 	writeJSON(w, map[string]any{
+		"skills":        skills,
 		"enabled":       s.Enabled,
 		"configured":    key != "",
 		"defaultModel":  s.DefaultModel,

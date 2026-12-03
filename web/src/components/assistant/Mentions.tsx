@@ -1,21 +1,22 @@
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { TextArea } from "@heroui/react";
-import { FileText, Folder } from "lucide-react";
+import { FileText, Folder, Sparkles } from "lucide-react";
 
 import { LinearLogo } from "@/components/assistant/LinearLogo";
 import { createResourceClient, type FileEntry } from "@/lib/endpoints";
-import { Assistant, INLINE_LIMIT, type AssistantScope, type LinearIssue } from "@/lib/assistant";
+import { Assistant, INLINE_LIMIT, useAssistantStatus, type AssistantScope, type LinearIssue } from "@/lib/assistant";
 import { useOptionalIntl } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 
 const TYPING = /(?:^|\s)@([^\s@]*)$/;
+const SKILL_TYPING = /^\/([a-z0-9-]*)$/;
 const LINEAR_TYPING = /(?:^|\s)@linear\s+([A-Za-z][A-Za-z0-9]*-\d*)$/i;
 const MENTIONED = /(?:^|\s)@(\S+)/g;
 const MAX_OPTIONS = 8;
 const LINEAR = "linear";
 
-type Option = { kind: "workspace" } | { kind: "issue"; issue: LinearIssue } | { kind: "file"; entry: FileEntry };
+type Option = { kind: "skill"; name: string } | { kind: "workspace" } | { kind: "issue"; issue: LinearIssue } | { kind: "file"; entry: FileEntry };
 
 const statusTone: Record<string, string> = { started: "text-warning", completed: "text-success" };
 
@@ -34,7 +35,9 @@ export function MentionTextArea({ scope, linear = false, value, onValueChange, o
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
   const [closed, setClosed] = useState(false);
+  const skills = useAssistantStatus().data?.skills ?? [];
   const before = value.slice(0, caret);
+  const skillQuery = closed ? undefined : SKILL_TYPING.exec(before)?.[1];
   const term = linear && !closed ? LINEAR_TYPING.exec(before)?.[1] : undefined;
   const query = !closed && term === undefined ? TYPING.exec(before)?.[1] : undefined;
   const target = scope.server ?? scope.repository;
@@ -53,6 +56,7 @@ export function MentionTextArea({ scope, linear = false, value, onValueChange, o
   const issues = useQuery({ queryKey: ["ai", "linear", "issues"], queryFn: () => Assistant.linearIssues(), enabled: issuesShown, staleTime: 30_000 });
   const issueNeedle = term?.toLowerCase() ?? "";
   const options: Option[] = [
+    ...(skillQuery === undefined ? [] : skills.filter((name) => name.startsWith(skillQuery)).slice(0, MAX_OPTIONS).map((name) => ({ kind: "skill", name }) as const)),
     ...(workspace && term === undefined ? [{ kind: "workspace" } as const] : []),
     ...(issuesShown ? (issues.data ?? []).filter((issue) => issue.id.toLowerCase().startsWith(issueNeedle)).slice(0, MAX_OPTIONS).map((issue) => ({ kind: "issue", issue }) as const) : []),
     ...(fileQuery === undefined ? [] : (listing.data?.entries ?? []).filter((entry) => entry.name.toLowerCase().includes(needle)).slice(0, MAX_OPTIONS).map((entry) => ({ kind: "file", entry }) as const)),
@@ -69,7 +73,9 @@ export function MentionTextArea({ scope, linear = false, value, onValueChange, o
   }
 
   function pick(option: Option) {
-    if (option.kind === "workspace") {
+    if (option.kind === "skill") {
+      replace((skillQuery?.length ?? 0) + 1, `/${option.name} `);
+    } else if (option.kind === "workspace") {
       replace(query?.length ?? 0, `${LINEAR} `);
       setClosed(true);
     } else if (option.kind === "issue") {
@@ -80,6 +86,14 @@ export function MentionTextArea({ scope, linear = false, value, onValueChange, o
   }
 
   function row(option: Option): ReactNode {
+    if (option.kind === "skill") {
+      return (
+        <>
+          <Sparkles className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate font-mono">{intl.formatMessage({ id: "web.components.assistant.mentions.skill", defaultMessage: "/{name}", description: "Assistant message box: autocomplete option that runs an admin-uploaded skill; {name} is the skill name" }, { name: option.name })}</span>
+        </>
+      );
+    }
     if (option.kind === "workspace") {
       return (
         <>
@@ -118,7 +132,7 @@ export function MentionTextArea({ scope, linear = false, value, onValueChange, o
                 ? [<li key="issues-heading" role="presentation" className="px-2 pb-1 pt-2 text-[11px] font-medium text-muted">{intl.formatMessage({ id: "web.components.assistant.mentions.recent_issues", defaultMessage: "Recent issues", description: "Assistant mention menu: heading above the recently updated Linear issues; keep it short" })}</li>]
                 : []),
               <li
-                key={option.kind === "workspace" ? LINEAR : option.kind === "issue" ? option.issue.id : option.entry.path}
+                key={option.kind === "skill" ? `/${option.name}` : option.kind === "workspace" ? LINEAR : option.kind === "issue" ? option.issue.id : option.entry.path}
                 id={`${listId}-${index}`}
                 role="option"
                 aria-selected={index === current}

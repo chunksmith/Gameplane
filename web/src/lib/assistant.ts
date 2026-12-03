@@ -65,6 +65,7 @@ export interface AssistantStatus {
   defaultEffort: string;
   defaultMode: AssistantMode;
   linear?: boolean;
+  skills?: string[];
 }
 
 export interface LinearAccess {
