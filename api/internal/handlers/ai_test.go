@@ -238,9 +238,23 @@ func TestValidateAI(t *testing.T) {
 	if err != nil || string(out) != `{"enabled":true,"defaultModel":"claude-opus-5-5","defaultEffort":"medium","defaultMode":"default","apiKeySet":false}` {
 		t.Fatalf("defaults = %s, %v", out, err)
 	}
-	for _, body := range []string{`{`, `{"defaultModel":"gpt"}`, `{"defaultEffort":"extreme"}`, `{"defaultMode":"yolo"}`} {
+	for _, body := range []string{`{`, `{"defaultModel":"gpt"}`, `{"defaultEffort":"extreme"}`, `{"defaultMode":"yolo"}`,
+		`{"skills":[{"name":"Bad Name","content":"x"}]}`, `{"skills":[{"name":"a","content":" "}]}`,
+		`{"skills":[{"name":"a","content":"x"},{"name":"a","content":"y"}]}`} {
 		if _, err := validateAI([]byte(body)); err == nil {
 			t.Errorf("validateAI(%s) accepted", body)
+		}
+	}
+}
+
+func TestAISkill(t *testing.T) {
+	s := aiSettings{Skills: []aiSkill{{Name: "deploy", Content: "steps"}}}
+	if blocks := s.skill("/deploy now"); len(blocks) != 1 || blocks[0].OfDocument.Title.Value != "/deploy" {
+		t.Fatalf("skill(/deploy now) = %+v", blocks)
+	}
+	for _, prompt := range []string{"deploy", "/deployx", "run /deploy", ""} {
+		if blocks := s.skill(prompt); blocks != nil {
+			t.Errorf("skill(%q) matched", prompt)
 		}
 	}
 }

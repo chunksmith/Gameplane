@@ -151,6 +151,7 @@ export interface AICfg {
   linearEnabled?: boolean;
   linearComment?: boolean;
   linearWrite?: boolean;
+  skills?: Array<{ name: string; content: string }>;
 }
 
 // AllConfig is the shape of GET /admin/config — every section is optional

@@ -30,6 +30,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   Webhook,
   type LucideIcon,
 } from "lucide-react";
@@ -1339,7 +1340,59 @@ function AISection({ initial }: { initial?: AICfg }) {
         <AISelect label={intl.formatMessage({ id: "web.routes.admin_settings.default_permission_mode", defaultMessage: "Default permission mode", description: "Admin settings: label of the dropdown that picks the AI assistant's default permission mode for new conversations" })} value={f.draft.defaultMode ?? "default"} options={ASSISTANT_MODES.map((mode) => ({ id: mode.id, label: intl.formatMessage(mode.label) }))} onChange={(defaultMode) => f.update({ defaultMode })} />
       </div>
       <LinearSettings draft={f.draft} update={f.update} />
+      <SkillSettings draft={f.draft} update={f.update} />
     </SectionCard>
+  );
+}
+
+function skillName(fileName: string, content: string): string {
+  const name = /^---[\s\S]*?^name:\s*["']?([^"'\n]+)/m.exec(content)?.[1] ?? fileName.replace(/\.[^.]+$/, "");
+  return name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 63);
+}
+
+function SkillSettings({ draft, update }: { draft: AICfg; update: (patch: Partial<AICfg>) => void }) {
+  const intl = useOptionalIntl();
+  const input = useRef<HTMLInputElement>(null);
+  const skills = draft.skills ?? [];
+
+  const upload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    const added = (await Promise.all(files.map(async (file) => {
+      const content = await file.text();
+      return { name: skillName(file.name, content), content };
+    }))).filter((skill) => skill.name);
+    const names = new Set(added.map((skill) => skill.name));
+    update({ skills: [...skills.filter((skill) => !names.has(skill.name)), ...added] });
+  };
+
+  return (
+    <div className="divide-y divide-border rounded-xl border border-border px-4">
+      <div className="flex flex-wrap items-center gap-3 py-3.5">
+        <div className="min-w-48 flex-1">
+          <div className="text-sm font-semibold">{intl.formatMessage({ id: "web.routes.admin_settings.skills", defaultMessage: "Skills", description: "Admin settings: title of the Skills block in the AI assistant card" })}</div>
+          <div className="text-xs text-muted">{intl.formatMessage({ id: "web.routes.admin_settings.skills_subtitle", defaultMessage: "Upload Markdown instruction files. Every user can run one by starting an assistant message with /name.", description: "Admin settings: subtitle of the Skills block; admins upload Markdown files and any user runs a skill by typing a slash and its name at the start of an assistant message" })}</div>
+        </div>
+        <Button variant="primary" size="sm" onPress={() => input.current?.click()}>
+          <Upload className="h-4 w-4" />
+          {intl.formatMessage({ id: "web.routes.admin_settings.skills_upload", defaultMessage: "Upload", description: "Admin settings: button that opens the file picker to upload skill files; keep it short" })}
+        </Button>
+        <input ref={input} type="file" accept=".md,.markdown,.txt" multiple hidden onChange={(event) => void upload(event)} />
+      </div>
+      {skills.map((skill) => (
+        <div key={skill.name} className="flex items-center gap-3 py-2.5">
+          <code className="min-w-0 flex-1 truncate font-mono text-sm">{intl.formatMessage({ id: "web.routes.admin_settings.skill_command", defaultMessage: "/{name}", description: "Admin settings: the command that runs an uploaded skill; {name} is the skill name" }, { name: skill.name })}</code>
+          <Button
+            variant="ghost"
+            isIconOnly
+            aria-label={intl.formatMessage({ id: "web.routes.admin_settings.skill_remove", defaultMessage: "Remove skill {name}", description: "Admin settings: aria-label of the button that removes an uploaded skill; {name} is the skill name" }, { name: skill.name })}
+            onPress={() => update({ skills: skills.filter((other) => other !== skill) })}
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      ))}
+    </div>
   );
 }
 

@@ -41,6 +41,8 @@ const (
 	aiSecretLabel   = "gameplane.local/ai"
 	aiMaxPrompt     = 20000
 	aiMaxAttachment = 5
+	aiMaxSkills     = 50
+	aiMaxSkillBytes = 64 << 10
 
 	aiRunning  = "running"
 	aiAwaiting = "awaiting_approval"
@@ -68,15 +70,21 @@ var (
 )
 
 type aiSettings struct {
-	Enabled         bool   `json:"enabled"`
-	DefaultModel    string `json:"defaultModel"`
-	DefaultEffort   string `json:"defaultEffort"`
-	DefaultMode     string `json:"defaultMode"`
-	APIKeySet       bool   `json:"apiKeySet"`
-	SubscriptionSet bool   `json:"subscriptionSet,omitempty"`
-	LinearEnabled   bool   `json:"linearEnabled,omitempty"`
-	LinearComment   bool   `json:"linearComment,omitempty"`
-	LinearWrite     bool   `json:"linearWrite,omitempty"`
+	Enabled         bool      `json:"enabled"`
+	DefaultModel    string    `json:"defaultModel"`
+	DefaultEffort   string    `json:"defaultEffort"`
+	DefaultMode     string    `json:"defaultMode"`
+	APIKeySet       bool      `json:"apiKeySet"`
+	SubscriptionSet bool      `json:"subscriptionSet,omitempty"`
+	LinearEnabled   bool      `json:"linearEnabled,omitempty"`
+	LinearComment   bool      `json:"linearComment,omitempty"`
+	LinearWrite     bool      `json:"linearWrite,omitempty"`
+	Skills          []aiSkill `json:"skills,omitempty"`
+}
+
+type aiSkill struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
 }
 
 type aiConversation struct {
@@ -225,10 +233,46 @@ func validateAI(body []byte) (json.RawMessage, error) {
 		return nil, fmt.Errorf("invalid json: %w", err)
 	}
 	s = s.withDefaults()
-	if err := cmp.Or(aiCheckModel(s.DefaultModel, s.DefaultEffort), aiCheckMode(s.DefaultMode)); err != nil {
+	if err := cmp.Or(aiCheckModel(s.DefaultModel, s.DefaultEffort), aiCheckMode(s.DefaultMode), aiCheckSkills(s.Skills)); err != nil {
 		return nil, err
 	}
 	return json.Marshal(s)
+}
+
+func aiCheckSkills(skills []aiSkill) error {
+	if len(skills) > aiMaxSkills {
+		return fmt.Errorf("at most %d skills are allowed", aiMaxSkills)
+	}
+	seen := map[string]bool{}
+	for _, skill := range skills {
+		switch {
+		case !dnsLabelRE.MatchString(skill.Name):
+			return fmt.Errorf("skill name %q must be lowercase letters, digits and hyphens", skill.Name)
+		case seen[skill.Name]:
+			return fmt.Errorf("skill %q is defined twice", skill.Name)
+		case strings.TrimSpace(skill.Content) == "" || len(skill.Content) > aiMaxSkillBytes:
+			return fmt.Errorf("skill %q must have content of at most %d bytes", skill.Name, aiMaxSkillBytes)
+		}
+		seen[skill.Name] = true
+	}
+	return nil
+}
+
+func (s aiSettings) skill(prompt string) []anthropic.BetaContentBlockParamUnion {
+	fields := strings.Fields(prompt)
+	if len(fields) == 0 {
+		return nil
+	}
+	for _, skill := range s.Skills {
+		if fields[0] != "/"+skill.Name {
+			continue
+		}
+		block := anthropic.NewBetaDocumentBlock(anthropic.BetaPlainTextSourceParam{Data: skill.Content})
+		block.OfDocument.Title = anthropic.String(fields[0])
+		block.OfDocument.Context = anthropic.String("The user invoked this skill with " + fields[0] + ". Follow its instructions; the rest of the user's message is its input.")
+		return []anthropic.BetaContentBlockParamUnion{block}
+	}
+	return nil
 }
 
 func (s aiSettings) withDefaults() aiSettings {
@@ -448,6 +492,7 @@ func (h *aiHandler) prepare(w http.ResponseWriter, req *http.Request, body aiNew
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return aiStart{}, false
 	}
+	content = append(s.skill(prompt), content...)
 	ctx := context.WithoutCancel(req.Context())
 	creds := aiCredentials(req)
 	if server != "" {
@@ -578,10 +623,11 @@ func (h *aiHandler) post(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	_, key, sub, ok := h.ready(w, req)
+	s, key, sub, ok := h.ready(w, req)
 	if !ok {
 		return
 	}
+	content = append(s.skill(prompt), content...)
 	runID, ok := h.start(w, req, conv.ID, aiIdle, aiFailed)
 	if !ok {
 		return

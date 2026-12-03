@@ -7991,6 +7991,26 @@
     "defaultMessage": "· Secret: {ref}",
     "description": "Admin settings: secret reference shown under a notification sink; {ref} is the Secret name"
   },
+  "web.routes.admin_settings.skill_command": {
+    "defaultMessage": "/{name}",
+    "description": "Admin settings: the command that runs an uploaded skill; {name} is the skill name"
+  },
+  "web.routes.admin_settings.skill_remove": {
+    "defaultMessage": "Remove skill {name}",
+    "description": "Admin settings: aria-label of the button that removes an uploaded skill; {name} is the skill name"
+  },
+  "web.routes.admin_settings.skills": {
+    "defaultMessage": "Skills",
+    "description": "Admin settings: title of the Skills block in the AI assistant card"
+  },
+  "web.routes.admin_settings.skills_subtitle": {
+    "defaultMessage": "Upload Markdown instruction files. Every user can run one by starting an assistant message with /name.",
+    "description": "Admin settings: subtitle of the Skills block; admins upload Markdown files and any user runs a skill by typing a slash and its name at the start of an assistant message"
+  },
+  "web.routes.admin_settings.skills_upload": {
+    "defaultMessage": "Upload",
+    "description": "Admin settings: button that opens the file picker to upload skill files; keep it short"
+  },
   "web.routes.admin_settings.smtp_host": {
     "defaultMessage": "SMTP host",
     "description": "Admin settings: label of the SMTP host field for the email notification sink"
