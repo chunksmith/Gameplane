@@ -331,7 +331,7 @@ func aiDecode(w http.ResponseWriter, req *http.Request, body any) bool {
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLarge):
-		http.Error(w, "the message and its attachments must be at most 1 MiB", http.StatusRequestEntityTooLarge)
+		http.Error(w, "the message and its attachments must be at most 100 MiB", http.StatusRequestEntityTooLarge)
 	case err != nil:
 		http.Error(w, "invalid json", http.StatusBadRequest)
 	}

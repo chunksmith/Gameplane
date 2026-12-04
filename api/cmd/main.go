@@ -831,7 +831,11 @@ func parseRoleMapping(csv string) ([]string, error) {
 func bodyLimit(maxBytes int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if req.Body != nil && !isUploadPath(req.URL.Path) {
+			switch {
+			case req.Body == nil || isUploadPath(req.URL.Path):
+			case strings.HasPrefix(req.URL.Path, "/ai/"):
+				req.Body = http.MaxBytesReader(w, req.Body, 100<<20)
+			default:
 				req.Body = http.MaxBytesReader(w, req.Body, maxBytes)
 			}
 			next.ServeHTTP(w, req)
