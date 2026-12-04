@@ -204,3 +204,37 @@ func NewBackupCollector(reader client.Reader) prometheus.Collector {
 		},
 	}
 }
+
+var lastBackupDesc = prometheus.NewDesc(
+	"gameplane_backup_last_success_timestamp_seconds",
+	"Unix time of the most recent successful Backup of each GameServer, as observed by the operator.",
+	[]string{"namespace", "server"}, nil,
+)
+
+type lastBackupCollector struct {
+	reader client.Reader
+}
+
+func NewLastBackupCollector(reader client.Reader) prometheus.Collector {
+	return &lastBackupCollector{reader: reader}
+}
+
+func (c *lastBackupCollector) Describe(ch chan<- *prometheus.Desc) {
+	ch <- lastBackupDesc
+}
+
+func (c *lastBackupCollector) Collect(ch chan<- prometheus.Metric) {
+	var list gameplanev1alpha1.GameServerList
+	if err := c.reader.List(context.Background(), &list); err != nil {
+		ctrllog.Log.WithName("metrics").V(1).Info("last backup metric: list failed", "error", err)
+		return
+	}
+	for i := range list.Items {
+		gameServer := &list.Items[i]
+		if gameServer.Status.LastBackupTime == nil {
+			continue
+		}
+		ch <- prometheus.MustNewConstMetric(lastBackupDesc, prometheus.GaugeValue,
+			float64(gameServer.Status.LastBackupTime.Unix()), gameServer.Namespace, gameServer.Name)
+	}
+}

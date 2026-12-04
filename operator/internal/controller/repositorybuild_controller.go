@@ -236,8 +236,9 @@ func (r *RepositoryBuildReconciler) newBuildJob(build *gameplanev1alpha1.Reposit
 	return &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: build.Namespace, Labels: labels},
 		Spec: batchv1.JobSpec{
-			BackoffLimit:          ptr.To(int32(0)),
-			ActiveDeadlineSeconds: ptr.To(r.Deadline),
+			BackoffLimit:            ptr.To(int32(0)),
+			ActiveDeadlineSeconds:   ptr.To(r.Deadline),
+			TTLSecondsAfterFinished: ptr.To(finishedJobTTLSeconds),
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{Labels: labels},
 				Spec: corev1.PodSpec{

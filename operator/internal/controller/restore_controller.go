@@ -12,6 +12,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -233,6 +234,7 @@ func (r *RestoreReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 		job.Spec.BackoffLimit = &backoff
 		job.Spec.ActiveDeadlineSeconds = &deadline
+		job.Spec.TTLSecondsAfterFinished = ptr.To(finishedJobTTLSeconds)
 		job.Annotations = map[string]string{restoreTargetAnnotation: rs.Annotations[restoreTargetAnnotation]}
 		job.Spec.Template.Labels = map[string]string{backupRestoreJobLabel: backupRestoreJobValue, restoreUIDLabel: string(rs.UID)}
 		job.Spec.Template.Spec = r.buildRestorePodSpec(&rs, &src, &tmpl, dataClaimName(&gs))
@@ -368,7 +370,7 @@ func (r *RestoreReconciler) buildRestorePodSpec(
 			// anything under --target. --include /data pins that scope
 			// to the same subtree the companion backup captures, so the
 			// restore both lands and prunes only inside /data.
-			Args: []string{"restore", rs.Status.SnapshotID, "--target", "/", "--delete", "--include", "/data", "--retry-lock", "10m", resticStuckRequestTimeout},
+			Args: []string{"restore", rs.Status.SnapshotID, "--target", "/", "--delete", "--include", "/data", "--retry-lock", resticRetryLock, resticStuckRequestTimeout},
 			Env:  resticEnv(src.Spec.RepoRef.Name),
 			VolumeMounts: []corev1.VolumeMount{
 				{Name: "data", MountPath: "/data"},

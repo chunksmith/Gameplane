@@ -326,6 +326,7 @@ disk figures stay blank. Player and disk history for game servers also need
 |---|---|---|
 | `gameplane_gameservers` | `phase` | GameServers per lifecycle phase (Pending/Starting/Running/Stopping/Stopped/Suspended/Failed) |
 | `gameplane_backups` | `phase` | Backups per phase (Pending/Running/Succeeded/Failed) |
+| `gameplane_backup_last_success_timestamp_seconds` | `namespace`, `server` | Completion time of each GameServer's last successful Backup; alert on `time() - max by (namespace, server) (...)` |
 
 Every phase is always present (0 when empty). With 2+ operator replicas each
 replica reports the same cache-derived counts, so aggregate with

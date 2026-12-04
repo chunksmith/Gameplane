@@ -20,6 +20,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/utils/ptr"
 
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -61,6 +62,11 @@ const (
 )
 
 const resticStuckRequestTimeout = "--stuck-request-timeout=2m"
+
+const (
+	resticRetryLock             = "1h"
+	finishedJobTTLSeconds int32 = 86400
+)
 
 // resolveJobLimits returns the Job BackoffLimit and ActiveDeadlineSeconds to
 // use: a nil backoff selects the default (0 is a valid explicit value, so
@@ -379,6 +385,7 @@ func (r *BackupReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctr
 		if job.CreationTimestamp.IsZero() {
 			job.Spec.BackoffLimit = &backoff
 			job.Spec.ActiveDeadlineSeconds = &deadline
+			job.Spec.TTLSecondsAfterFinished = ptr.To(finishedJobTTLSeconds)
 			job.Spec.Template.Labels = map[string]string{backupRestoreJobLabel: backupRestoreJobValue, backupUIDLabel: string(b.UID)}
 			job.Spec.Template.Spec = r.buildBackupPodSpec(&b, &tmpl, dataClaimName(&gs))
 			job.Spec.Template.Spec.RestartPolicy = corev1.RestartPolicyNever
@@ -1123,10 +1130,10 @@ func (r *BackupReconciler) buildBackupPodSpec(b *gameplanev1alpha1.Backup, tmpl 
 	env := resticEnv(b.Spec.RepoRef.Name)
 	containerSec := resticContainerSecurityContext()
 
-	// --retry-lock makes the backup wait (up to 10m) for the repository lock
+	// --retry-lock makes the backup wait (up to an hour) for the repository lock
 	// instead of failing while a snapshot forget/prune, started by deleting
 	// another Backup, holds it exclusively.
-	args := []string{"backup", "/data", "--json", "--retry-lock", "10m", resticStuckRequestTimeout, "--host", b.Namespace + "/" + b.Spec.ServerRef.Name, "--tag", "gameplane"}
+	args := []string{"backup", "/data", "--json", "--retry-lock", resticRetryLock, resticStuckRequestTimeout, "--host", b.Namespace + "/" + b.Spec.ServerRef.Name, "--tag", "gameplane"}
 	for _, t := range b.Spec.Tags {
 		args = append(args, "--tag", t)
 	}

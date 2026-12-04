@@ -625,6 +625,7 @@ func main() {
 		controller.NewGameServerCollector(mgr.GetClient()),
 		controller.NewGameServerIdleCollector(mgr.GetClient()),
 		controller.NewBackupCollector(mgr.GetClient()),
+		controller.NewLastBackupCollector(mgr.GetClient()),
 	)
 
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {

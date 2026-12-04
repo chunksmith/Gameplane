@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -85,13 +86,13 @@ var snapshotIDPattern = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
 //
 //   - `restic unlock` removes only stale locks (restic's own staleness rule), so
 //     a lock left behind by a crashed backup does not wedge the forget.
-//   - `--retry-lock 10m` makes forget wait for other repository users (a
+//   - `--retry-lock 1h` makes forget wait for other repository users (a
 //     running backup, another Backup's forget) instead of failing at once.
 //   - A snapshot that is already gone (forgotten by hand, or by another pruner)
 //     counts as success: the goal state, "snapshot absent", already holds.
 const forgetScript = `set -u
 restic unlock || true
-out=$(restic forget "$` + forgetSnapshotIDEnv + `" --prune --max-unused unlimited --retry-lock 10m ` + resticStuckRequestTimeout + ` 2>&1); rc=$?
+out=$(restic forget "$` + forgetSnapshotIDEnv + `" --prune --max-unused unlimited --retry-lock ` + resticRetryLock + ` ` + resticStuckRequestTimeout + ` 2>&1); rc=$?
 echo "$out"
 [ "$rc" -eq 0 ] && exit 0
 echo "$out" | grep -qiE 'no matching ID|could not find snapshot|id not found' && exit 0
@@ -209,6 +210,7 @@ func (r *BackupReconciler) runForgetJob(ctx context.Context, b *gameplanev1alpha
 			deadline := forgetJobDeadlineSeconds
 			job.Spec.BackoffLimit = &backoff
 			job.Spec.ActiveDeadlineSeconds = &deadline
+			job.Spec.TTLSecondsAfterFinished = ptr.To(finishedJobTTLSeconds)
 			job.Labels = map[string]string{forgetBackupLabel: b.Name}
 			// The pod label is what the chart's allow-backup-restore-egress
 			// NetworkPolicy selects on; without it the pod cannot reach the repo.
