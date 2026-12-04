@@ -669,7 +669,7 @@ function Thread({ detail, tail, scope, own, deciding, onDecide }: { detail: Assi
 
   const renderTool = (block: AssistantBlock): ReactNode => {
     const result = results.get(block.id ?? "");
-    if (block.name === "Task") {
+    if (block.name === "Task" || block.name === "Agent") {
       const steps = (children.get(block.id ?? "") ?? []).flatMap(blocksOf).filter((step) => step.type === "tool_use" && !!step.id);
       return (
         <SubagentCard key={block.id} block={block} result={result} running={running && !result} count={steps.length}>
