@@ -62,6 +62,28 @@ func TestGameServerWorkloadNames(t *testing.T) {
 	}
 }
 
+func TestStampRolloutRestart(t *testing.T) {
+	cases := []struct {
+		name, current, requested, want string
+	}{
+		{"no request", "", "", ""},
+		{"invalid request", "", "now", ""},
+		{"first request", "", "2026-12-04T10:00:00Z", "2026-12-04T10:00:00Z"},
+		{"newer request", "2026-12-04T13:00:00+03:00", "2026-12-04T10:00:01Z", "2026-12-04T10:00:01Z"},
+		{"older request keeps kubectl stamp", "2026-12-04T14:00:00+03:00", "2026-12-04T10:00:00Z", "2026-12-04T14:00:00+03:00"},
+	}
+	for _, tc := range cases {
+		tpl := corev1.PodTemplateSpec{}
+		if tc.current != "" {
+			tpl.Annotations = map[string]string{restartedAtAnnotation: tc.current}
+		}
+		stampRolloutRestart(&tpl, tc.requested)
+		if got := tpl.Annotations[restartedAtAnnotation]; got != tc.want {
+			t.Errorf("%s: restartedAt = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestApplyReplicaPodOverrides(t *testing.T) {
 	grace := int32(600)
 	carrier := &gameplanev1alpha1.GameServer{Spec: gameplanev1alpha1.GameServerSpec{StopGracePeriodSeconds: &grace}}

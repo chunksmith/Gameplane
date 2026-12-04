@@ -907,6 +907,7 @@ function makeResourceEndpoints(request: RequestClient, resource: "servers" | "re
       return api<GameServerSet>(path, { method: "PUT", body: { ...current, spec: { ...current.spec, replicas } } });
     },
     remove: (name: string) => api<void>(`/serversets/${encodeURIComponent(name)}`, { method: "DELETE" }),
+    restart: (name: string) => api<void>(`/serversets/${encodeURIComponent(name)}:restart`, { method: "POST" }),
   };
 
   const Templates = {

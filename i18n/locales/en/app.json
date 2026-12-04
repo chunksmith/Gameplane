@@ -10975,6 +10975,18 @@
     "defaultMessage": "returned nodes only",
     "description": "Servers: sub-label on the inventory-nodes card when the inventory is partial"
   },
+  "web.routes.servers.rollout_restart_group": {
+    "defaultMessage": "Rollout restart",
+    "description": "Servers: tooltip of the restart icon button on a server group card that restarts its servers one by one, and the confirm button label in its dialog; keep it short"
+  },
+  "web.routes.servers.rollout_restart_group_description": {
+    "defaultMessage": "{count, plural, one {The server restarts.} other {All # servers restart one at a time, starting from the highest replica.}}",
+    "description": "Servers: body of the dialog that asks before rollout-restarting a server group; {count} is how many servers the group has"
+  },
+  "web.routes.servers.rollout_restart_group_title": {
+    "defaultMessage": "Restart group {name}?",
+    "description": "Servers: title of the dialog that asks before rollout-restarting a server group; {name} is the group name"
+  },
   "web.routes.servers.running": {
     "defaultMessage": "Running",
     "description": "Servers: 'Running' is both a summary card label counting running servers and a status filter tab that lists them with their count; keep it short"

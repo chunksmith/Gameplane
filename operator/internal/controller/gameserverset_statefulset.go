@@ -542,6 +542,7 @@ func (r *GameServerSetReconciler) reconcileSetStatefulSet(
 		sts.Spec.Template.Labels = labels
 		r.Servers.applyGamePodTemplate(&sts.Spec.Template, carrier, tmpl, ver, mc, resolveImage(carrier, tmpl, ver))
 		applyReplicaPodOverrides(&sts.Spec.Template.Spec, carrier)
+		stampRolloutRestart(&sts.Spec.Template, set.Annotations[RestartRequestedAnnotation])
 		sts.Spec.Template.Spec.ReadinessGates = nil
 		if set.Spec.Rollout != nil && set.Spec.Rollout.ServingGate {
 			sts.Spec.Template.Spec.ReadinessGates = []corev1.PodReadinessGate{{ConditionType: servingCondition}}
@@ -552,6 +553,20 @@ func (r *GameServerSetReconciler) reconcileSetStatefulSet(
 		return fmt.Errorf("reconcile set StatefulSet: %w", err)
 	}
 	return nil
+}
+
+func stampRolloutRestart(tpl *corev1.PodTemplateSpec, requested string) {
+	at, err := time.Parse(time.RFC3339, requested)
+	if err != nil {
+		return
+	}
+	if previous, err := time.Parse(time.RFC3339, tpl.Annotations[restartedAtAnnotation]); err == nil && !at.After(previous) {
+		return
+	}
+	if tpl.Annotations == nil {
+		tpl.Annotations = map[string]string{}
+	}
+	tpl.Annotations[restartedAtAnnotation] = requested
 }
 
 func applyReplicaPodOverrides(spec *corev1.PodSpec, carrier *gameplanev1alpha1.GameServer) {

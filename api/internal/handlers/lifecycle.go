@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/GameplanePanel/gameplane/api/internal/httperr"
 	"github.com/GameplanePanel/gameplane/api/internal/kube"
@@ -50,6 +51,39 @@ func MountLifecycle(r chi.Router, reg *kube.Registry) {
 	r.Post("/servers/{name}:clone", cloneHandler(reg))
 	r.Post("/servers/{name}:wipe-data", wipeDataHandler(reg))
 	r.Put("/servers/{name}:priority", priorityHandler(reg))
+	r.Post("/serversets/{name}:restart", serverSetRestartHandler(reg))
+}
+
+func serverSetRestartHandler(reg *kube.Registry) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		k, ok := resolveCluster(w, req, reg)
+		if !ok {
+			return
+		}
+		ns, ok := resolveNS(w, req)
+		if !ok {
+			return
+		}
+		sets := k.Dynamic.Resource(kube.GVRs["serversets"]).Namespace(ns)
+		set, err := sets.Get(req.Context(), chi.URLParam(req, "name"), metav1.GetOptions{})
+		if err != nil {
+			httperr.Write(w, req, err)
+			return
+		}
+		body, err := json.Marshal(conditionObjectPatch(map[string]any{
+			"metadata": map[string]any{
+				"annotations": map[string]any{restartRequestedAnnotation: time.Now().UTC().Format(time.RFC3339)},
+			},
+		}, set))
+		if err == nil {
+			_, err = sets.Patch(req.Context(), set.GetName(), types.MergePatchType, body, metav1.PatchOptions{})
+		}
+		if err != nil {
+			httperr.Write(w, req, err)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}
 }
 
 type priorityReq struct {

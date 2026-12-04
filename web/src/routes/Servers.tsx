@@ -746,6 +746,7 @@ function ServerGroupCard({
   const intl = useOptionalIntl();
   const qc = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmRestart, setConfirmRestart] = useState(false);
   const groupUnavailable = intl.formatMessage({ id: "web.routes.servers.group_unavailable", defaultMessage: "Group unavailable", description: "Servers: error shown in the banner on a server group card when its group data is missing and the change cannot be made" });
   const client = useMemo(() => createResourceClient({ cluster: group.cluster, namespace: group.namespace }), [group.cluster, group.namespace]);
   const refresh = () => qc.invalidateQueries({ queryKey: ["fleet"] });
@@ -760,13 +761,20 @@ function ServerGroupCard({
       await refresh();
     },
   });
+  const restart = useMutation({
+    mutationFn: () => client.ServerSets.restart(group.name),
+    onSuccess: async () => {
+      setConfirmRestart(false);
+      await refresh();
+    },
+  });
   const game = group.set?.spec.template?.templateRef?.name ?? group.servers[0]?.spec.templateRef.name ?? "";
   const desired = group.set?.spec.replicas ?? group.servers.length;
   const ready = group.servers.filter((gs) => gs.status?.phase === "Running").length;
   const players = group.servers.reduce((sum, gs) => sum + Math.max(0, gs.status?.agent?.playersOnline ?? 0), 0);
   const nodes = new Set(group.servers.map((gs) => gs.metadata.annotations?.["gameplane.local/node"]).filter(Boolean)).size;
   const canWrite = !!group.set && resourceCan(group.set.fleetPermissions, "servers:write");
-  const busy = scale.isPending || remove.isPending;
+  const busy = scale.isPending || remove.isPending || restart.isPending;
   return (
     <Card className="overflow-hidden border border-border bg-card p-0">
       <div className="flex flex-wrap items-center gap-3 p-4">
@@ -809,6 +817,11 @@ function ServerGroupCard({
               </ActionButton>
             </div>
           )}
+          {canWrite && group.set?.spec.mode === "StatefulSet" && (
+            <ActionButton title={intl.formatMessage({ id: "web.routes.servers.rollout_restart_group", defaultMessage: "Rollout restart", description: "Servers: tooltip of the restart icon button on a server group card that restarts its servers one by one, and the confirm button label in its dialog; keep it short" })} disabled={busy} onClick={() => setConfirmRestart(true)}>
+              <RotateCw className="h-4 w-4" />
+            </ActionButton>
+          )}
           {canWrite && (
             <Link
               to="/servers/groups/$name"
@@ -828,9 +841,9 @@ function ServerGroupCard({
           )}
         </div>
       </div>
-      {(scale.error || remove.error) && (
+      {(scale.error || remove.error || restart.error) && (
         <div className="px-4 pb-4">
-          <ErrorBanner err={scale.error ?? remove.error} onDismiss={() => { scale.reset(); remove.reset(); }} />
+          <ErrorBanner err={scale.error ?? remove.error ?? restart.error} onDismiss={() => { scale.reset(); remove.reset(); restart.reset(); }} />
         </div>
       )}
       {expanded && (
@@ -869,6 +882,15 @@ function ServerGroupCard({
         destructive
         busy={remove.isPending}
         onConfirm={() => remove.mutate()}
+      />
+      <ConfirmDialog
+        open={confirmRestart}
+        onOpenChange={setConfirmRestart}
+        title={intl.formatMessage({ id: "web.routes.servers.rollout_restart_group_title", defaultMessage: "Restart group {name}?", description: "Servers: title of the dialog that asks before rollout-restarting a server group; {name} is the group name" }, { name: group.name })}
+        description={intl.formatMessage({ id: "web.routes.servers.rollout_restart_group_description", defaultMessage: "{count, plural, one {The server restarts.} other {All # servers restart one at a time, starting from the highest replica.}}", description: "Servers: body of the dialog that asks before rollout-restarting a server group; {count} is how many servers the group has" }, { count: desired })}
+        confirmLabel={intl.formatMessage({ id: "web.routes.servers.rollout_restart_group", defaultMessage: "Rollout restart", description: "Servers: tooltip of the restart icon button on a server group card that restarts its servers one by one, and the confirm button label in its dialog; keep it short" })}
+        busy={restart.isPending}
+        onConfirm={() => restart.mutate()}
       />
     </Card>
   );
