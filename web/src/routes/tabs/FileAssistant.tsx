@@ -226,7 +226,7 @@ function ChatPanel({ id, onStarted, scope, file }: { id: string | null; onStarte
   });
   const conv = detail.data?.conversation;
   const running = conv?.status === "running";
-  const tail = useAssistantStream(id, running, () => qc.invalidateQueries({ queryKey: ["ai", "conversation", id] }));
+  const { text: tail } = useAssistantStream(id, running, () => qc.invalidateQueries({ queryKey: ["ai", "conversation", id] }));
   const mode = pickedMode ?? conv?.mode ?? status.data?.defaultMode ?? "default";
   const model = pickedModel ?? (conv ? { model: conv.model, effort: conv.effort } : { model: status.data?.defaultModel ?? "", effort: status.data?.defaultEffort ?? "" });
   const onSaved = file?.onSaved;

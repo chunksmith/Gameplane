@@ -160,7 +160,13 @@ export interface AssistantPending {
 
 export interface AssistantFrame {
   text?: string;
+  agents?: Record<string, string>;
   flush?: boolean;
+}
+
+export interface AssistantLive {
+  text: string;
+  agents: Record<string, string>;
 }
 
 export interface AssistantDetail {
@@ -243,8 +249,10 @@ export function useAssistantStatus() {
   return useQuery({ queryKey: ["ai", "status"], queryFn: Assistant.status, staleTime: 60_000 });
 }
 
-export function useAssistantStream(id: string | null, active: boolean, onFlush: () => Promise<unknown>): string {
-  const [live, setLive] = useState({ id: "", text: "" });
+const NO_LIVE: AssistantLive = { text: "", agents: {} };
+
+export function useAssistantStream(id: string | null, active: boolean, onFlush: () => Promise<unknown>): AssistantLive {
+  const [live, setLive] = useState({ id: "", ...NO_LIVE });
   const flush = useRef(onFlush);
   useEffect(() => {
     flush.current = onFlush;
@@ -260,14 +268,14 @@ export function useAssistantStream(id: string | null, active: boolean, onFlush: 
         return;
       }
       if (frame.flush) {
-        void flush.current().then(() => setLive({ id, text: "" }));
+        void flush.current().then(() => setLive({ id, text: "", agents: frame.agents ?? {} }));
         return;
       }
-      setLive({ id, text: frame.text ?? "" });
+      setLive({ id, text: frame.text ?? "", agents: frame.agents ?? {} });
     };
     return () => source.close();
   }, [id, active]);
-  return active && live.id === id ? live.text : "";
+  return active && live.id === id ? live : NO_LIVE;
 }
 
 export function modelLabel(id: string): string {

@@ -13,14 +13,24 @@ const (
 )
 
 type aiFrame struct {
-	Text  string `json:"text,omitempty"`
-	Flush bool   `json:"flush,omitempty"`
+	Text   string            `json:"text,omitempty"`
+	Agents map[string]string `json:"agents,omitempty"`
+	Flush  bool              `json:"flush,omitempty"`
 }
 
 type aiStream struct {
-	text string
-	last time.Time
-	subs map[chan []byte]struct{}
+	text   string
+	agents map[string]string
+	last   time.Time
+	subs   map[chan []byte]struct{}
+}
+
+func (s *aiStream) frame() aiFrame {
+	return aiFrame{Text: s.text, Agents: s.agents}
+}
+
+func (s *aiStream) empty() bool {
+	return s.text == "" && len(s.agents) == 0
 }
 
 func (s *aiStream) publish(frame aiFrame) {
@@ -53,18 +63,46 @@ func (h *aiHandler) streamFor(id string) *aiStream {
 }
 
 func (h *aiHandler) pushText(id, delta string) {
+	h.pushAgentText(id, "", delta)
+}
+
+func (h *aiHandler) pushAgentText(id, parent, delta string) {
 	if delta == "" {
 		return
 	}
 	h.streamMu.Lock()
 	defer h.streamMu.Unlock()
 	s := h.streamFor(id)
-	s.text += delta
+	if parent == "" {
+		s.text += delta
+	} else {
+		if s.agents == nil {
+			s.agents = map[string]string{}
+		}
+		s.agents[parent] += delta
+	}
 	if time.Since(s.last) < aiDeltaGap {
 		return
 	}
 	s.last = time.Now()
-	s.publish(aiFrame{Text: s.text})
+	s.publish(s.frame())
+}
+
+func (h *aiHandler) dropAgent(id, parent string) {
+	h.streamMu.Lock()
+	defer h.streamMu.Unlock()
+	if s := h.streams[id]; s != nil {
+		delete(s.agents, parent)
+	}
+}
+
+func (h *aiHandler) pushDone(id string) {
+	h.streamMu.Lock()
+	if s := h.streams[id]; s != nil {
+		s.agents = nil
+	}
+	h.streamMu.Unlock()
+	h.pushFlush(id)
 }
 
 func (h *aiHandler) pushFlush(id string) {
@@ -75,8 +113,8 @@ func (h *aiHandler) pushFlush(id string) {
 		return
 	}
 	s.text, s.last = "", time.Time{}
-	s.publish(aiFrame{Flush: true})
-	if len(s.subs) == 0 {
+	s.publish(aiFrame{Agents: s.agents, Flush: true})
+	if len(s.subs) == 0 && s.empty() {
 		delete(h.streams, id)
 	}
 }
@@ -91,10 +129,24 @@ func (h *aiHandler) subscribe(id string) (chan []byte, string, func()) {
 		h.streamMu.Lock()
 		defer h.streamMu.Unlock()
 		delete(s.subs, ch)
-		if len(s.subs) == 0 && s.text == "" && h.streams[id] == s {
+		if len(s.subs) == 0 && s.empty() && h.streams[id] == s {
 			delete(h.streams, id)
 		}
 	}
+}
+
+func (h *aiHandler) snapshot(id string) []byte {
+	h.streamMu.Lock()
+	defer h.streamMu.Unlock()
+	s := h.streams[id]
+	if s == nil || s.empty() {
+		return nil
+	}
+	data, err := json.Marshal(s.frame())
+	if err != nil {
+		return nil
+	}
+	return data
 }
 
 func (h *aiHandler) sse(w http.ResponseWriter, req *http.Request) {
@@ -111,14 +163,11 @@ func (h *aiHandler) sse(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
-	ch, text, unsubscribe := h.subscribe(conv.ID)
+	ch, _, unsubscribe := h.subscribe(conv.ID)
 	defer unsubscribe()
 	flusher.Flush()
-	if text != "" {
-		data, _ := json.Marshal(aiFrame{Text: text})
-		if !aiSSE(w, flusher, data) {
-			return
-		}
+	if data := h.snapshot(conv.ID); data != nil && !aiSSE(w, flusher, data) {
+		return
 	}
 	ping := time.NewTicker(aiStreamPing)
 	defer ping.Stop()

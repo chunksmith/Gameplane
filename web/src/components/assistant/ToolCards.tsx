@@ -46,7 +46,7 @@ const SUBAGENT_MESSAGES = defineMessages({
   label: { id: "web.components.assistant.tool_cards.subagent", defaultMessage: "Subagent", description: "Assistant tool card: heading of a card for a subagent the assistant started; keep it short" },
 });
 
-export function SubagentCard({ block, result, running, count, children }: { block: AssistantBlock; result?: AssistantBlock; running: boolean; count: number; children: ReactNode }) {
+export function SubagentCard({ block, result, running, count, live, children }: { block: AssistantBlock; result?: AssistantBlock; running: boolean; count: number; live?: string; children: ReactNode }) {
   const intl = useOptionalIntl();
   const input = block.input ?? {};
   return (
@@ -69,6 +69,7 @@ export function SubagentCard({ block, result, running, count, children }: { bloc
         )}
       </div>
       {count > 0 && <ul className="space-y-1.5 border-t border-border px-3 py-2 pl-6">{children}</ul>}
+      {live && !result && <p className="whitespace-pre-wrap break-words border-t border-border px-3 py-2 text-muted">{live.slice(-600)}</p>}
     </li>
   );
 }

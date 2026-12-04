@@ -206,7 +206,7 @@ export function AssistantPanel({ scope = {}, seed, onSeeded, conversation, embed
       return current === "awaiting_approval" ? 5000 : false;
     },
   });
-  const tail = useAssistantStream(selected, detail.data?.conversation.status === "running", () =>
+  const { text: tail, agents } = useAssistantStream(selected, detail.data?.conversation.status === "running", () =>
     qc.invalidateQueries({ queryKey: ["ai", "conversation", selected] }),
   );
 
@@ -440,7 +440,7 @@ export function AssistantPanel({ scope = {}, seed, onSeeded, conversation, embed
             </div>
           )}
           {selected && detail.isLoading && <div className="flex items-center gap-2 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" />{intl.formatMessage({ id: "web.components.assistant.assistant_panel.loading", defaultMessage: "Loading…", description: "Assistant panel: loading text shown in the thread while the selected conversation loads" })}</div>}
-          {selected && detail.data && <Thread detail={detail.data} tail={tail} scope={scope} own={own} deciding={decide.isPending} onDecide={(approve) => decide.mutate(approve)} />}
+          {selected && detail.data && <Thread detail={detail.data} tail={tail} agents={agents} scope={scope} own={own} deciding={decide.isPending} onDecide={(approve) => decide.mutate(approve)} />}
         </div>
 
         {conv?.error && <p className="mx-4 mb-3 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{conv.error}</p>}
@@ -649,7 +649,7 @@ function lastTodoIdOf(messages: AssistantMessage[]): string | undefined {
     .at(-1)?.id;
 }
 
-function Thread({ detail, tail, scope, own, deciding, onDecide }: { detail: AssistantDetail; tail: string; scope: AssistantScope; own: boolean; deciding: boolean; onDecide: (approve: boolean) => void }) {
+function Thread({ detail, tail, agents, scope, own, deciding, onDecide }: { detail: AssistantDetail; tail: string; agents: Record<string, string>; scope: AssistantScope; own: boolean; deciding: boolean; onDecide: (approve: boolean) => void }) {
   const intl = useOptionalIntl();
   const end = useRef<HTMLLIElement>(null);
   const results = resultsOf(detail.messages);
@@ -665,14 +665,14 @@ function Thread({ detail, tail, scope, own, deciding, onDecide }: { detail: Assi
   const lastTodoId = lastTodoIdOf(detail.messages);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [detail.messages.length, tail]);
+  }, [detail.messages.length, tail, agents]);
 
   const renderTool = (block: AssistantBlock): ReactNode => {
     const result = results.get(block.id ?? "");
     if (block.name === "Task" || block.name === "Agent") {
       const steps = (children.get(block.id ?? "") ?? []).flatMap(blocksOf).filter((step) => step.type === "tool_use" && !!step.id);
       return (
-        <SubagentCard key={block.id} block={block} result={result} running={running && !result} count={steps.length}>
+        <SubagentCard key={block.id} block={block} result={result} running={running && !result} count={steps.length} live={agents[block.id ?? ""]}>
           {steps.map(renderTool)}
         </SubagentCard>
       );

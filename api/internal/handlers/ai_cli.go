@@ -169,7 +169,7 @@ func (h *aiHandler) begin(ctx context.Context, conv aiConversation, creds aiCred
 func (h *aiHandler) runCLI(ctx context.Context, conv aiConversation, creds aiCreds, token, runID string, content []anthropic.BetaContentBlockParamUnion) {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	defer h.pushFlush(conv.ID)
+	defer h.pushDone(conv.ID)
 	h.mcpOnce.Do(func() { h.startMCP(runCtx) })
 	if h.mcpURL == "" {
 		h.settle(ctx, conv.ID, runID, aiFailed, "The assistant tool endpoint could not start.")
@@ -250,14 +250,15 @@ func (h *aiHandler) stream(ctx context.Context, conv aiConversation, runID strin
 			}
 		case "assistant", "user":
 			if msg, ok := aiCLIMessage(ev.Type, ev.Message, ev.ParentToolUseID); ok {
+				if ev.Type == "assistant" && ev.ParentToolUseID != "" {
+					h.dropAgent(conv.ID, ev.ParentToolUseID)
+				}
 				if err := h.appendRaw(ctx, conv.ID, runID, msg); err != nil {
 					return last, err
 				}
 			}
 		case "stream_event":
-			if ev.ParentToolUseID == "" {
-				h.pushText(conv.ID, aiCLIDelta(ev.Event))
-			}
+			h.pushAgentText(conv.ID, ev.ParentToolUseID, aiCLIDelta(ev.Event))
 		case "result":
 			h.addUsage(ctx, conv.ID, ev.Usage)
 			return last, nil
