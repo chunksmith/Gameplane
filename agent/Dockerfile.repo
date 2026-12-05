@@ -19,7 +19,9 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build \
     -o /out/agent ./cmd
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
-RUN apk add --no-cache git~=2.54
+RUN apk add --no-cache git~=2.54 \
+    && git config --system --add url.https://github.com/.insteadOf git@github.com: \
+    && git config --system --add url.https://github.com/.insteadOf ssh://git@github.com/
 COPY --from=build /out/agent /agent
 USER 65532:65532
 ENV HOME=/tmp
