@@ -205,6 +205,7 @@ func (h *aiHandler) mount(r chi.Router) {
 		slog.Warn("reset interrupted ai runs", "err", err)
 	}
 	r.Get("/ai/status", h.status)
+	r.Put("/ai/effort", h.putEffort)
 	r.Get("/ai/linear", h.myLinear)
 	r.Put("/ai/linear/key", h.putLinearKey)
 	r.Delete("/ai/linear/key", h.deleteLinearKey)
@@ -382,7 +383,31 @@ func (h *aiHandler) settings(ctx context.Context) aiSettings {
 	if raw, ok, err := h.store.ConfigValue(ctx, aiConfigSection); err == nil && ok {
 		_ = json.Unmarshal([]byte(raw), &s)
 	}
-	return s.withDefaults()
+	s = s.withDefaults()
+	if u := auth.UserFromContext(ctx); u != nil {
+		effort, _ := h.store.AssistantEffort(ctx, u.ID)
+		s.DefaultEffort = cmp.Or(effort, s.DefaultEffort)
+	}
+	return s
+}
+
+func (h *aiHandler) putEffort(w http.ResponseWriter, req *http.Request) {
+	var body struct {
+		Effort string `json:"effort"`
+	}
+	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+		http.Error(w, "invalid json", http.StatusBadRequest)
+		return
+	}
+	if !slices.Contains(aiEfforts, body.Effort) {
+		http.Error(w, fmt.Sprintf("effort must be one of %s", strings.Join(aiEfforts, ", ")), http.StatusBadRequest)
+		return
+	}
+	if err := h.store.SetAssistantEffort(req.Context(), auth.UserFromContext(req.Context()).ID, body.Effort); err != nil {
+		httperr.Write(w, req, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *aiHandler) ready(w http.ResponseWriter, req *http.Request) (aiSettings, string, bool, bool) {

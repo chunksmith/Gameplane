@@ -161,6 +161,32 @@ func (s *Store) SetLanguage(ctx context.Context, userID int64, language *string)
 	return nil
 }
 
+func (s *Store) AssistantEffort(ctx context.Context, userID int64) (string, error) {
+	var effort sql.NullString
+	err := s.DB.QueryRowContext(ctx, `SELECT assistant_effort FROM user_preferences WHERE user_id = ?`, userID).Scan(&effort)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("get assistant effort: %w", err)
+	}
+	return effort.String, nil
+}
+
+func (s *Store) SetAssistantEffort(ctx context.Context, userID int64, effort string) error {
+	d := DefaultUserPreferences()
+	_, err := s.DB.ExecContext(ctx,
+		`INSERT INTO user_preferences
+		    (user_id, theme_type, preset_id, appearance_mode, custom_css_enabled, assistant_effort, updated_at)
+		 VALUES (?, ?, ?, ?, 0, ?, ?)
+		 ON CONFLICT (user_id) DO UPDATE SET assistant_effort = excluded.assistant_effort`,
+		userID, d.ThemeType, d.PresetID, d.AppearanceMode, effort, d.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("set assistant effort: %w", err)
+	}
+	return nil
+}
+
 func nullableString(p *string) any {
 	if p == nil {
 		return nil

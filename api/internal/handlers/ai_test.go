@@ -458,6 +458,28 @@ func TestAIStatusAndGuards(t *testing.T) {
 	}
 }
 
+func TestAIUserEffort(t *testing.T) {
+	f := newAIFixture(t, true)
+	if rr := f.do(http.MethodPut, "/ai/effort", "", map[string]any{"effort": "extreme"}); rr.Code != http.StatusBadRequest {
+		t.Errorf("unknown effort = %d", rr.Code)
+	}
+	if rr := f.do(http.MethodPut, "/ai/effort", "", map[string]any{"effort": "max"}); rr.Code != http.StatusNoContent {
+		t.Fatalf("put effort = %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := f.do(http.MethodGet, "/ai/status", "", nil); !strings.Contains(rr.Body.String(), `"defaultEffort":"max"`) {
+		t.Errorf("alice status = %s", rr.Body.String())
+	}
+	if rr := f.do(http.MethodGet, "/ai/status", "bob", nil); !strings.Contains(rr.Body.String(), `"defaultEffort":"medium"`) {
+		t.Errorf("bob status = %s", rr.Body.String())
+	}
+	f.script(nil, textReply("ok", "end_turn"))
+	conv := f.create(map[string]any{"prompt": "hi"})
+	if conv.Effort != "max" {
+		t.Errorf("new conversation effort = %q", conv.Effort)
+	}
+	f.wait(conv.ID, aiIdle)
+}
+
 func TestAIRunServerConversation(t *testing.T) {
 	f := newAIFixture(t, true)
 	f.routes["GET /servers/lobby/files/read"] = func() (int, string) { return http.StatusOK, "motd: old" }

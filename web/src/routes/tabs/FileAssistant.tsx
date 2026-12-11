@@ -9,7 +9,7 @@ import { AttachButton, AttachmentTray, MessageAttachments, useAttachments } from
 import { Markdown } from "@/components/assistant/Markdown";
 import { MentionTextArea, mentionContext } from "@/components/assistant/Mentions";
 import { QueuedMessages, useMessageQueue } from "@/components/assistant/MessageQueue";
-import { ModelPicker } from "@/components/assistant/ModelPicker";
+import { EffortPicker, ModelPicker } from "@/components/assistant/ModelPicker";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import {
   ASSISTANT_MODES,
@@ -32,6 +32,7 @@ import { useOptionalIntl } from "@/lib/i18n/format";
 import { cn, formatRelative } from "@/lib/utils";
 
 const FENCE = /```[^\n]*\n([\s\S]*?)```/g;
+const pickerClass = "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px]";
 
 const MESSAGES = defineMessages({
   panel: { id: "web.routes.tabs.file_assistant.panel", defaultMessage: "Claude chat", description: "Files tab: accessible label of the Claude chat panel shown beside the file editor; not shown as text" },
@@ -348,7 +349,8 @@ function ChatPanel({ id, onStarted, scope, file }: { id: string | null; onStarte
                 <span className="truncate">{fileName}</span>
               </span>
             )}
-            <ModelPicker value={model} onChange={setPickedModel} isDisabled={!ready} className="mr-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px]" />
+            <ModelPicker value={model} onChange={setPickedModel} isDisabled={!ready} className={pickerClass} />
+            <EffortPicker value={model} onChange={setPickedModel} isDisabled={!ready} className={cn("mr-auto", pickerClass)} />
             {running && (
               <Button isIconOnly size="sm" variant="outline" aria-label={intl.formatMessage(MESSAGES.stop)} isDisabled={stop.isPending} onPress={interrupt} className="h-6 w-6 min-w-0 shrink-0">
                 <Square className="h-3 w-3" />

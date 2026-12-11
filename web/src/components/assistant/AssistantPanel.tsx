@@ -32,7 +32,7 @@ import { LinearLogo } from "@/components/assistant/LinearLogo";
 import { Markdown } from "@/components/assistant/Markdown";
 import { MentionTextArea, mentionContext } from "@/components/assistant/Mentions";
 import { QueuedMessages, useMessageQueue } from "@/components/assistant/MessageQueue";
-import { ModelPicker } from "@/components/assistant/ModelPicker";
+import { EffortPicker, ModelPicker } from "@/components/assistant/ModelPicker";
 import { BackgroundActions, PlanCard, QuestionCard, SubagentCard, TasksCard } from "@/components/assistant/ToolCards";
 import { can, useMe } from "@/lib/auth";
 import { cn, formatRelative } from "@/lib/utils";
@@ -506,6 +506,7 @@ export function AssistantPanel({ scope = {}, seed, onSeeded, conversation, embed
               </Select.Popover>
             </Select>
             <ModelPicker value={model} onChange={setPickedModel} isDisabled={!own} className={chipClass} />
+            <EffortPicker value={model} onChange={setPickedModel} isDisabled={!own} className={chipClass} />
           </div>
           <div className="rounded-2xl border border-border bg-surface p-2 transition-colors focus-within:border-accent/50">
             <AttachmentTray items={attachments.items} onRemove={attachments.remove} />

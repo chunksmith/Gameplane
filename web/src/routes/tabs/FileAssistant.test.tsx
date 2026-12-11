@@ -42,7 +42,7 @@ describe("FileAssistant", () => {
     expect(await screen.findByText(/The AI assistant is not set up/)).toBeInTheDocument();
   });
 
-  it("sends the picked model with its fixed effort and the file as context", async () => {
+  it("sends the picked model with the saved effort and the file as context", async () => {
     mockStatus();
     let body: Record<string, unknown> = {};
     server.use(
@@ -54,12 +54,13 @@ describe("FileAssistant", () => {
     );
     renderWithQuery(<FileAssistant scope={{}} file={file()} onClose={vi.fn()} />);
     expect(await screen.findByText("Ask Claude to explain or change config.yml.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Model/ })).toHaveTextContent("Opus 5.5 · medium");
+    expect(screen.getByRole("button", { name: /Model/ })).toHaveTextContent("Opus 5.5");
+    expect(screen.getByRole("button", { name: /Effort/ })).toHaveTextContent("Medium");
     await userEvent.click(screen.getByRole("button", { name: /Model/ }));
     await userEvent.click(screen.getByRole("option", { name: /Sonnet 5.5/ }));
     await send("Set the delay to 3");
     await waitFor(() => expect(body.model).toBe("claude-sonnet-5-5"));
-    expect(body.effort).toBe("high");
+    expect(body.effort).toBe("medium");
     expect(String(body.prompt)).toContain("Current content:\n```\ndelay: 0\n");
   });
 

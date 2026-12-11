@@ -19,9 +19,9 @@ export const ASSISTANT_EFFORTS: ReadonlyArray<{ id: string; label: string }> = [
 ];
 
 const PICK_MESSAGES = defineMessages({
-  opus: { id: "web.lib.assistant.pick_opus", defaultMessage: "Most capable · {effort} effort", description: "Assistant model picker: line under Opus in the model menu; {effort} is the fixed effort level such as medium or high; keep it short" },
-  sonnet: { id: "web.lib.assistant.pick_sonnet", defaultMessage: "Balanced · {effort} effort", description: "Assistant model picker: line under Sonnet in the model menu; {effort} is the fixed effort level such as medium or high; keep it short" },
-  haiku: { id: "web.lib.assistant.pick_haiku", defaultMessage: "Fastest · {effort} effort", description: "Assistant model picker: line under Haiku in the model menu; {effort} is the fixed effort level such as medium or high; keep it short" },
+  opus: { id: "web.lib.assistant.pick_opus", defaultMessage: "Most capable", description: "Assistant model picker: line under Opus in the model menu; keep it short" },
+  sonnet: { id: "web.lib.assistant.pick_sonnet", defaultMessage: "Balanced", description: "Assistant model picker: line under Sonnet in the model menu; keep it short" },
+  haiku: { id: "web.lib.assistant.pick_haiku", defaultMessage: "Fastest", description: "Assistant model picker: line under Haiku in the model menu; keep it short" },
 });
 
 export interface AssistantPick {
@@ -29,10 +29,10 @@ export interface AssistantPick {
   effort: string;
 }
 
-export const ASSISTANT_PICKS: ReadonlyArray<AssistantPick & { label: string; hint: MessageDescriptor }> = [
-  { model: "claude-opus-5-5", effort: "medium", label: "Opus 5.5", hint: PICK_MESSAGES.opus },
-  { model: "claude-sonnet-5-5", effort: "high", label: "Sonnet 5.5", hint: PICK_MESSAGES.sonnet },
-  { model: "claude-haiku-5-5", effort: "medium", label: "Haiku 5.5", hint: PICK_MESSAGES.haiku },
+export const ASSISTANT_PICKS: ReadonlyArray<{ model: string; label: string; hint: MessageDescriptor }> = [
+  { model: "claude-opus-5-5", label: "Opus 5.5", hint: PICK_MESSAGES.opus },
+  { model: "claude-sonnet-5-5", label: "Sonnet 5.5", hint: PICK_MESSAGES.sonnet },
+  { model: "claude-haiku-5-5", label: "Haiku 5.5", hint: PICK_MESSAGES.haiku },
 ];
 
 export type AssistantMode = "default" | "auto" | "plan" | "bypassPermissions";
@@ -198,6 +198,7 @@ const conversationPath = (id: string, action = "") => `/ai/conversations/${encod
 
 export const Assistant = {
   status: () => api<AssistantStatus>("/ai/status"),
+  saveEffort: (effort: string) => api<void>("/ai/effort", { method: "PUT", body: { effort } }),
   list: (scope: AssistantScope, all: boolean) => api<AssistantConversation[]>(`/ai/conversations${scopeQuery(scope, all)}`),
   get: (id: string) => api<AssistantDetail>(conversationPath(id)),
   create: (prompt: string, scope: AssistantScope, mode?: AssistantMode, pick?: AssistantPick, attachments?: AssistantAttachment[]) =>

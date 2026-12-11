@@ -138,7 +138,7 @@ Added 2026-10-27. Shared `aiTools` entries are offered on both credential paths;
 
 - Sidebar "General" → "Assistant" (`/assistant`), shown while the assistant is enabled; conversation history with an admin "All users" toggle.
 - Server detail → "Assistant" tab with the same panel scoped to the server.
-- Panel: conversation list, transcript (text, tool calls with method/path/status, file tools as `READ|EDIT|WRITE <path>`, shell commands as `BASH <command>`), approval card, stop button, composer with a permission mode picker (the conversation's mode, or the admin default for a new one; a picked mode is sent with the next message; red for Bypass permissions). New conversations use the admin's default model and effort (the API also accepts `model`/`effort` per conversation; the panel has no picker).
+- Panel: conversation list, transcript (text, tool calls with method/path/status, file tools as `READ|EDIT|WRITE <path>`, shell commands as `BASH <command>`), approval card, stop button, composer with a permission mode picker (the conversation's mode, or the admin default for a new one; a picked mode is sent with the next message; red for Bypass permissions). New conversations use the admin's default model and the user's saved effort, else the admin default. The composer has a model picker and an effort picker (2026-12-11); a picked effort is sent with the next message and saved per user via `PUT /ai/effort`.
 - Admin settings → "AI assistant": enable switch, Claude credential (write-only Console API key or `claude setup-token` subscription token), default model, effort and permission mode.
 
 ## Out of scope
