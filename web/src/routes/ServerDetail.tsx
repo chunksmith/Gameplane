@@ -254,10 +254,11 @@ function ServerDetailView({ lookupTarget }: { lookupTarget: ResourceTarget }) {
   // the capture controls still closed.
   const captureTabVisible = !me || resourceCan(access?.permissions ?? [], "captures:manage");
   const gitEnabling = gs?.metadata.annotations?.["gameplane.local/git"] === "true";
+  const gitOffline = !!phase && !running && !provisioning;
   const gitProbe = useQuery({
     queryKey: resourceKey(target, "git-probe"),
     queryFn: ({ signal }) => Git.status(target, signal),
-    enabled: clusterId === "local",
+    enabled: clusterId === "local" && !gitOffline,
     retry: false,
     refetchInterval: (query) => (gitEnabling && query.state.error ? 5_000 : false),
   });
@@ -461,6 +462,7 @@ function ServerDetailView({ lookupTarget }: { lookupTarget: ResourceTarget }) {
           {activeTab === "git" && (
             <ServerGitTab
               target={target}
+              offline={gitOffline}
               unavailable={!gitProbe.isSuccess}
               failure={gitError === "git_failed" || gitError === "git_dir" ? gitProbe.error : undefined}
               enabling={gitEnabling}

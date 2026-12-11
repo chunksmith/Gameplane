@@ -15847,6 +15847,14 @@
     "defaultMessage": "This server's files are a Git repository",
     "description": "Server Git tab: title of the panel shown when the server's data folder has a .git folder but Git is not enabled for the server yet"
   },
+  "web.servers.git.offline_body": {
+    "defaultMessage": "Start the server to use Git.",
+    "description": "Server Git tab: text of the panel shown while the server is stopped or stopping"
+  },
+  "web.servers.git.offline_title": {
+    "defaultMessage": "The server is not running",
+    "description": "Server Git tab: title of the panel shown while the server is stopped or stopping, when Git cannot be reached"
+  },
   "web.servers.git.owner_only": {
     "defaultMessage": "Only the server's owner or an admin can enable Git.",
     "description": "Server Git tab: note shown instead of the enable button to users who cannot enable Git"
