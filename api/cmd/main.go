@@ -378,6 +378,7 @@ func main() {
 		},
 	}
 
+	var resumeAI, interruptAI func(context.Context)
 	// Protected API
 	r.Group(func(p chi.Router) {
 		p.Use(sessions.Authenticate)
@@ -423,7 +424,7 @@ func main() {
 		go handlers.RunRepositoryAutoFetch(ctx, reg, repoAgent, githubTokens)
 		handlers.MountRepositoryBuilds(p, reg, r, auditor)
 		handlers.MountMavenIntegration(p, k8s, cfg.namespace)
-		handlers.MountAI(p, store, r, handlers.AIKeyReader(k8s, cfg.namespace), handlers.NewAILinearKeys(k8s, cfg.namespace), auditor)
+		resumeAI, interruptAI = handlers.MountAI(ctx, p, store, sessions, r, handlers.AIKeyReader(k8s, cfg.namespace), handlers.NewAILinearKeys(k8s, cfg.namespace), auditor)
 		// Precedence: a runtime, admin-configured key (DB row + labelled
 		// Secret, resolved lazily per registry.DBKeyFunc) always wins over
 		// the startup --curseforge-api-key flag, so adding/rotating a key
@@ -474,6 +475,8 @@ func main() {
 	go auditor.RunRetention(ctx,
 		time.Duration(cfg.auditRetentionDays)*24*time.Hour, 24*time.Hour, logger)
 
+	resumeAI(ctx)
+
 	srv := &http.Server{
 		Addr:              cfg.addr,
 		Handler:           r,
@@ -514,6 +517,7 @@ func main() {
 	shutCtx, shutCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutCancel()
 	_ = srv.Shutdown(shutCtx)
+	interruptAI(context.WithoutCancel(ctx))
 	if metricsSrv != nil {
 		_ = metricsSrv.Shutdown(shutCtx)
 	}

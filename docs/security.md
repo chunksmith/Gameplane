@@ -671,6 +671,15 @@ wipes that user could run without asking. Claude Code's built-in auto memory
 is off, because its directory in the API pod would be shared by every user
 and server.
 
+## AI assistant runs across an API restart
+
+A run interrupted by a graceful API shutdown continues after the restart. Session
+cookies are never stored, so the API opens a new 12-hour session for the
+conversation's owner and replays the request through the router with it. It does
+this only when that user still has a live session; logging out everywhere, a password reset or a
+role change before the restart therefore ends the run. The new session's value
+stays in the API process, and the user's current role and bindings apply.
+
 ## Linear issues solve flow
 
 The Linear issues page (spec 031) starts assistant runs from Linear issues.

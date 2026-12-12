@@ -119,6 +119,7 @@ type aiCreds struct {
 
 type aiHandler struct {
 	store      *db.Store
+	sessions   *auth.SessionStore
 	router     http.Handler
 	key        func(context.Context) (string, bool)
 	linearKeys AILinearKeys
@@ -141,8 +142,10 @@ type aiHandler struct {
 }
 
 // MountAI wires the AI assistant routes; its tool calls replay through router with the caller's own session.
-func MountAI(r chi.Router, store *db.Store, router http.Handler, key func(context.Context) (string, bool), linearKeys AILinearKeys, auditor *audit.Auditor) {
-	(&aiHandler{store: store, router: router, key: key, linearKeys: linearKeys, dialLinear: dialLinear, send: sendClaude, spawn: spawnClaude, auditor: auditor}).mount(r)
+func MountAI(ctx context.Context, r chi.Router, store *db.Store, sessions *auth.SessionStore, router http.Handler, key func(context.Context) (string, bool), linearKeys AILinearKeys, auditor *audit.Auditor) (resume, interrupt func(context.Context)) {
+	h := &aiHandler{store: store, sessions: sessions, router: router, key: key, linearKeys: linearKeys, dialLinear: dialLinear, send: sendClaude, spawn: spawnClaude, auditor: auditor}
+	h.mount(ctx, r)
+	return h.resume, h.interrupt
 }
 
 // MountAISecret wires the admin routes that store and remove the assistant's Claude credential.
@@ -199,9 +202,9 @@ func AIKeyReader(k *kube.Client, controlNS string) func(context.Context) (string
 	}
 }
 
-func (h *aiHandler) mount(r chi.Router) {
-	if _, err := h.store.DB.ExecContext(context.Background(), `UPDATE ai_conversations SET status = ?, error = ? WHERE status = ? OR (status = ? AND session_id <> '')`,
-		aiFailed, "Interrupted by an API restart.", aiRunning, aiAwaiting); err != nil {
+func (h *aiHandler) mount(ctx context.Context, r chi.Router) {
+	if _, err := h.store.DB.ExecContext(ctx, `UPDATE ai_conversations SET status = ?, error = ? WHERE status = ? OR (status = ? AND session_id <> '')`,
+		aiFailed, aiInterruptedText, aiRunning, aiAwaiting); err != nil {
 		slog.Warn("reset interrupted ai runs", "err", err)
 	}
 	r.Get("/ai/status", h.status)
@@ -385,10 +388,36 @@ func (h *aiHandler) settings(ctx context.Context) aiSettings {
 	}
 	s = s.withDefaults()
 	if u := auth.UserFromContext(ctx); u != nil {
-		effort, _ := h.store.AssistantEffort(ctx, u.ID)
+		effort, _ := h.userEffort(ctx, u.ID)
 		s.DefaultEffort = cmp.Or(effort, s.DefaultEffort)
 	}
 	return s
+}
+
+func (h *aiHandler) userEffort(ctx context.Context, userID int64) (string, error) {
+	var effort sql.NullString
+	err := h.store.DB.QueryRowContext(ctx, `SELECT assistant_effort FROM user_preferences WHERE user_id = ?`, userID).Scan(&effort)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("get assistant effort: %w", err)
+	}
+	return effort.String, nil
+}
+
+func (h *aiHandler) setUserEffort(ctx context.Context, userID int64, effort string) error {
+	d := db.DefaultUserPreferences()
+	_, err := h.store.DB.ExecContext(ctx,
+		`INSERT INTO user_preferences
+		    (user_id, theme_type, preset_id, appearance_mode, custom_css_enabled, assistant_effort, updated_at)
+		 VALUES (?, ?, ?, ?, 0, ?, ?)
+		 ON CONFLICT (user_id) DO UPDATE SET assistant_effort = excluded.assistant_effort`,
+		userID, d.ThemeType, d.PresetID, d.AppearanceMode, effort, d.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("set assistant effort: %w", err)
+	}
+	return nil
 }
 
 func (h *aiHandler) putEffort(w http.ResponseWriter, req *http.Request) {
@@ -403,7 +432,7 @@ func (h *aiHandler) putEffort(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, fmt.Sprintf("effort must be one of %s", strings.Join(aiEfforts, ", ")), http.StatusBadRequest)
 		return
 	}
-	if err := h.store.SetAssistantEffort(req.Context(), auth.UserFromContext(req.Context()).ID, body.Effort); err != nil {
+	if err := h.setUserEffort(req.Context(), auth.UserFromContext(req.Context()).ID, body.Effort); err != nil {
 		httperr.Write(w, req, err)
 		return
 	}

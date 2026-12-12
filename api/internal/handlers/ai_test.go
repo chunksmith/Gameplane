@@ -80,7 +80,7 @@ func newAIFixture(t *testing.T, enabled bool) *aiFixture {
 			next.ServeHTTP(w, req.WithContext(auth.WithUser(req.Context(), u)))
 		})
 	})
-	f.h.mount(f.r)
+	f.h.mount(t.Context(), f.r)
 	return f
 }
 
@@ -648,7 +648,7 @@ func TestAIRunCancelAndFailures(t *testing.T) {
 	if _, err := f.h.store.DB.ExecContext(context.Background(), `UPDATE ai_conversations SET status = ? WHERE id = ?`, aiRunning, conv.ID); err != nil {
 		t.Fatal(err)
 	}
-	f.h.mount(chi.NewRouter())
+	f.h.mount(t.Context(), chi.NewRouter())
 	if got := f.wait(conv.ID, aiFailed); got.Error != "Interrupted by an API restart." {
 		t.Errorf("restart reset = %q", got.Error)
 	}

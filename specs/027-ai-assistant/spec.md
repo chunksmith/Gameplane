@@ -63,7 +63,7 @@
 - General conversations reach `servers`, `serversets`, `backups`, `schedules`, `restores` (read/write) and `templates`, `fleet`, `namespaces`, `modules`, `cluster`, `backup-destinations` (GET only).
 - Server conversations are pinned to one server: `namespace` and `cluster` are forced on every call; only `/servers/{server}…`, `GET /templates/…` and the server's own backups, schedules and restores (`spec.serverRef.name`) are reachable; list reads of those kinds are filtered to the server.
 - Approval: `DELETE`, `:wipe-data` and `POST /restores` pause the run (`awaiting_approval`) until the user approves or declines in the panel. Declined calls return an error result to the model. Not in `bypassPermissions` mode.
-- Approval in subscription mode: the tool call blocks until the user approves or declines in the panel (at most 30 minutes, then it counts as declined). Stop kills the CLI process. A conversation waiting for approval when the API restarts becomes `error`.
+- Approval in subscription mode: the tool call blocks until the user approves or declines in the panel (at most 30 minutes, then it counts as declined). Stop kills the CLI process. A conversation waiting for approval when the API restarts is resumed like a running one (see API), and Claude asks again.
 
 ### Permission modes
 
@@ -132,7 +132,7 @@ Added 2026-10-27. Shared `aiTools` entries are offered on both credential paths;
 - `POST /ai/conversations/{id}/messages {prompt, mode?}`, `POST …/approval {approve}`, `POST …/cancel`. Only the owner may write; a run in progress → 409.
 - RBAC: `/ai` needs any authenticated user; `/admin/ai` needs `config:manage`.
 - Admin: config section `ai` `{enabled, defaultModel, defaultEffort, defaultMode, apiKeySet, subscriptionSet?}`; the credential is stored in the labelled Secret `gameplane-ai` (`gameplane.local/ai=true`) as key `apiKey` or, for a subscription token, `oauthToken` via `PUT /admin/ai/secret` (`{apiKey}` or `{oauthToken}`, exactly one; storing one clears the other) and `DELETE /admin/ai/secret`.
-- Runs execute in a background goroutine (max 40 model calls per turn); the web polls while a run is active and streams the reply text over `GET /ai/conversations/{id}/stream` (SSE) as it is written. A run interrupted by an API restart is marked `error` at startup.
+- Runs execute in a background goroutine (max 40 model calls per turn); the web polls while a run is active and streams the reply text over `GET /ai/conversations/{id}/stream` (SSE) as it is written. On a graceful shutdown (a deploy) every running or waiting CLI conversation is marked `interrupted`; the next start opens a fresh session for its owner, if that user still has a live session, and posts an automatic "continue" message that resumes the CLI session (`api/internal/handlers/ai_resume.go`). After a crash, without a live session, or with an API key, the run is marked `error` at startup instead, so a conversation that crashes the API cannot loop.
 
 ### Web
 
