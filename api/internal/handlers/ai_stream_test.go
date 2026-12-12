@@ -60,6 +60,49 @@ func TestAIStreamLatestFrameWins(t *testing.T) {
 	}
 }
 
+func TestAIStreamKeepsUndeliveredFlush(t *testing.T) {
+	h := &aiHandler{}
+	ch, _, done := h.subscribe("c1")
+	defer done()
+	h.pushFlush("c1")
+	h.pushActivity("c1", aiActivity{Kind: aiPreparing, Tool: "write_file"})
+	if got := string(<-ch); got != `{"activity":{"kind":"preparing","tool":"write_file"},"flush":true}` {
+		t.Errorf("frame = %s", got)
+	}
+}
+
+func TestAICLIActivity(t *testing.T) {
+	h := &aiHandler{}
+	for _, tc := range []struct {
+		name, want string
+		events     []string
+	}{
+		{"thinking", `{"activity":{"kind":"thinking","count":209}}`, []string{
+			`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"thinking","thinking":""}}}`,
+			`{"type":"system","subtype":"thinking_tokens","estimated_tokens":50,"estimated_tokens_delta":50}`,
+			`{"type":"system","subtype":"thinking_tokens","estimated_tokens":209,"estimated_tokens_delta":159}`,
+		}},
+		{"preparing", `{"activity":{"kind":"preparing","tool":"write_file","count":4}}`, []string{
+			`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","name":"mcp__gameplane__write_file","input":{}}}}`,
+			`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\"a\""}}}`,
+			`{"type":"stream_event","parent_tool_use_id":"tu1","event":{"type":"content_block_start","content_block":{"type":"thinking"}}}`,
+		}},
+		{"compacting", `{"activity":{"kind":"compacting"}}`, []string{`{"type":"system","subtype":"status","status":"compacting"}`}},
+		{"requesting", ``, []string{`{"type":"system","subtype":"status","status":"requesting"}`}},
+		{"block done", ``, []string{
+			`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"thinking"}}}`,
+			`{"type":"assistant","message":{"role":"assistant","content":[]}}`,
+		}},
+	} {
+		if _, err := h.stream(t.Context(), aiConversation{ID: "c1"}, "r1", bufio.NewScanner(strings.NewReader(strings.Join(tc.events, "\n")))); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := string(h.snapshot("c1")); got != tc.want {
+			t.Errorf("%s = %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestAIStreamReplyText(t *testing.T) {
 	f := newAIFixture(t, true)
 	f.block = make(chan struct{})

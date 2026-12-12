@@ -59,6 +59,7 @@ import {
   useAssistantStatus,
   useAssistantStream,
   withContextBlock,
+  type AssistantActivity,
   type AssistantAttachment,
   type AssistantBlock,
   type AssistantConversation,
@@ -71,6 +72,7 @@ import {
   type LinearReply,
   type ToolView,
 } from "@/lib/assistant";
+import { formatDuration } from "@/lib/backupGroups";
 import { useFormat, useOptionalIntl } from "@/lib/i18n/format";
 import { defineMessages, type MessageDescriptor } from "react-intl";
 
@@ -206,7 +208,7 @@ export function AssistantPanel({ scope = {}, seed, onSeeded, conversation, embed
       return current === "awaiting_approval" ? 5000 : false;
     },
   });
-  const { text: tail, agents } = useAssistantStream(selected, detail.data?.conversation.status === "running", () =>
+  const { text: tail, agents, activity } = useAssistantStream(selected, detail.data?.conversation.status === "running", () =>
     qc.invalidateQueries({ queryKey: ["ai", "conversation", selected] }),
   );
 
@@ -440,7 +442,7 @@ export function AssistantPanel({ scope = {}, seed, onSeeded, conversation, embed
             </div>
           )}
           {selected && detail.isLoading && <div className="flex items-center gap-2 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" />{intl.formatMessage({ id: "web.components.assistant.assistant_panel.loading", defaultMessage: "Loading…", description: "Assistant panel: loading text shown in the thread while the selected conversation loads" })}</div>}
-          {selected && detail.data && <Thread detail={detail.data} tail={tail} agents={agents} scope={scope} own={own} deciding={decide.isPending} onDecide={(approve) => decide.mutate(approve)} />}
+          {selected && detail.data && <Thread detail={detail.data} tail={tail} agents={agents} activity={activity} scope={scope} own={own} deciding={decide.isPending} onDecide={(approve) => decide.mutate(approve)} />}
         </div>
 
         {conv?.error && <p className="mx-4 mb-3 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{conv.error}</p>}
@@ -650,7 +652,30 @@ function lastTodoIdOf(messages: AssistantMessage[]): string | undefined {
     .at(-1)?.id;
 }
 
-function Thread({ detail, tail, agents, scope, own, deciding, onDecide }: { detail: AssistantDetail; tail: string; agents: Record<string, string>; scope: AssistantScope; own: boolean; deciding: boolean; onDecide: (approve: boolean) => void }) {
+const ACTIVITY_MESSAGES: Record<AssistantActivity["kind"] | "working", MessageDescriptor> = defineMessages({
+  working: { id: "web.components.assistant.assistant_panel.working", defaultMessage: "Working…", description: "Assistant panel: status text shown in the thread while the assistant is working on a reply and has not streamed text yet" },
+  thinking: { id: "web.components.assistant.assistant_panel.activity_thinking", defaultMessage: "{count, plural, =0 {Thinking…} one {Thinking… # token} other {Thinking… # tokens}}", description: "Assistant panel: status text in the thread while the model thinks before it answers; {count} is the number of tokens it has thought so far" },
+  preparing: { id: "web.components.assistant.assistant_panel.activity_preparing", defaultMessage: "{count, plural, =0 {Preparing {tool}…} one {Preparing {tool}… # character} other {Preparing {tool}… # characters}}", description: "Assistant panel: status text in the thread while the model writes the input of a tool call, for example the contents of a file; {tool} is the tool name and {count} the number of characters written so far" },
+  compacting: { id: "web.components.assistant.assistant_panel.activity_compacting", defaultMessage: "Summarizing the conversation to free up space…", description: "Assistant panel: status text in the thread while a conversation that has become too long is being summarized; this can take a few minutes" },
+});
+
+function ActivityText({ activity }: { activity?: AssistantActivity }) {
+  const intl = useOptionalIntl();
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <>
+      <span className="pl-1.5">{intl.formatMessage(ACTIVITY_MESSAGES[activity?.kind ?? "working"], { tool: activity?.tool ?? "", count: activity?.count ?? 0 })}</span>
+      {seconds >= 5 && <span className="tabular-nums">{formatDuration(seconds, intl)}</span>}
+    </>
+  );
+}
+
+function Thread({ detail, tail, agents, activity, scope, own, deciding, onDecide }: { detail: AssistantDetail; tail: string; agents: Record<string, string>; activity?: AssistantActivity; scope: AssistantScope; own: boolean; deciding: boolean; onDecide: (approve: boolean) => void }) {
   const intl = useOptionalIntl();
   const end = useRef<HTMLLIElement>(null);
   const results = resultsOf(detail.messages);
@@ -744,7 +769,7 @@ function Thread({ detail, tail, agents, scope, own, deciding, onDecide }: { deta
           <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-accent [animation-delay:-0.3s]" />
           <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-accent [animation-delay:-0.15s]" />
           <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-accent" />
-          <span className="pl-1.5">{intl.formatMessage({ id: "web.components.assistant.assistant_panel.working", defaultMessage: "Working…", description: "Assistant panel: status text shown in the thread while the assistant is working on a reply and has not streamed text yet" })}</span>
+          <ActivityText key={`${activity?.kind ?? ""}:${activity?.tool ?? ""}`} activity={activity} />
         </li>
       )}
       <li ref={end} aria-hidden="true" />

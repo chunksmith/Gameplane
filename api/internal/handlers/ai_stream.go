@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,36 +13,46 @@ const (
 	aiStreamPing = 25 * time.Second
 )
 
+type aiActivity struct {
+	Kind  string `json:"kind"`
+	Tool  string `json:"tool,omitempty"`
+	Count int    `json:"count,omitempty"`
+}
+
 type aiFrame struct {
-	Text   string            `json:"text,omitempty"`
-	Agents map[string]string `json:"agents,omitempty"`
-	Flush  bool              `json:"flush,omitempty"`
+	Text     string            `json:"text,omitempty"`
+	Agents   map[string]string `json:"agents,omitempty"`
+	Activity *aiActivity       `json:"activity,omitempty"`
+	Flush    bool              `json:"flush,omitempty"`
 }
 
 type aiStream struct {
-	text   string
-	agents map[string]string
-	last   time.Time
-	subs   map[chan []byte]struct{}
+	text     string
+	agents   map[string]string
+	activity *aiActivity
+	last     time.Time
+	subs     map[chan []byte]struct{}
 }
 
 func (s *aiStream) frame() aiFrame {
-	return aiFrame{Text: s.text, Agents: s.agents}
+	return aiFrame{Text: s.text, Agents: s.agents, Activity: s.activity}
 }
 
 func (s *aiStream) empty() bool {
-	return s.text == "" && len(s.agents) == 0
+	return s.text == "" && len(s.agents) == 0 && s.activity == nil
 }
 
 func (s *aiStream) publish(frame aiFrame) {
-	data, err := json.Marshal(frame)
-	if err != nil {
-		return
-	}
 	for ch := range s.subs {
+		out := frame
 		select {
-		case <-ch:
+		case queued := <-ch:
+			out.Flush = out.Flush || bytes.Contains(queued, []byte(`"flush":true`))
 		default:
+		}
+		data, err := json.Marshal(out)
+		if err != nil {
+			return
 		}
 		select {
 		case ch <- data:
@@ -88,6 +99,34 @@ func (h *aiHandler) pushAgentText(id, parent, delta string) {
 	s.publish(s.frame())
 }
 
+func (h *aiHandler) pushActivity(id string, next aiActivity) {
+	h.streamMu.Lock()
+	defer h.streamMu.Unlock()
+	s := h.streamFor(id)
+	fresh := s.activity == nil || s.activity.Kind != next.Kind || next.Tool != ""
+	if fresh {
+		s.activity = &next
+	} else {
+		s.activity.Count += next.Count
+	}
+	if !fresh && time.Since(s.last) < aiDeltaGap {
+		return
+	}
+	s.last = time.Now()
+	s.publish(s.frame())
+}
+
+func (h *aiHandler) clearActivity(id string) {
+	h.streamMu.Lock()
+	defer h.streamMu.Unlock()
+	s := h.streams[id]
+	if s == nil || s.activity == nil {
+		return
+	}
+	s.activity = nil
+	s.publish(s.frame())
+}
+
 func (h *aiHandler) dropAgent(id, parent string) {
 	h.streamMu.Lock()
 	defer h.streamMu.Unlock()
@@ -99,7 +138,7 @@ func (h *aiHandler) dropAgent(id, parent string) {
 func (h *aiHandler) pushDone(id string) {
 	h.streamMu.Lock()
 	if s := h.streams[id]; s != nil {
-		s.agents = nil
+		s.agents, s.activity = nil, nil
 	}
 	h.streamMu.Unlock()
 	h.pushFlush(id)
@@ -113,7 +152,7 @@ func (h *aiHandler) pushFlush(id string) {
 		return
 	}
 	s.text, s.last = "", time.Time{}
-	s.publish(aiFrame{Agents: s.agents, Flush: true})
+	s.publish(aiFrame{Agents: s.agents, Activity: s.activity, Flush: true})
 	if len(s.subs) == 0 && s.empty() {
 		delete(h.streams, id)
 	}

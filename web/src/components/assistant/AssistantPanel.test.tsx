@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { server } from "@/test/server";
 import { renderWithQuery } from "@/test/render";
 import { makeUser } from "@/test/factories";
-import type { AssistantConversation, AssistantDetail, AssistantMessage } from "@/lib/assistant";
+import type { AssistantConversation, AssistantDetail, AssistantFrame, AssistantMessage } from "@/lib/assistant";
 import { AssistantPanel } from "./AssistantPanel";
 
 const now = new Date().toISOString();
@@ -34,7 +34,11 @@ function mockAssistant(opts: { enabled?: boolean; configured?: boolean; list?: A
 }
 
 class FakeEventSource {
+  static CLOSED = 2;
   static instances: FakeEventSource[] = [];
+  readyState = 1;
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
   closed = false;
   constructor(
@@ -241,6 +245,36 @@ describe("AssistantPanel", () => {
     expect(await screen.findByText("Reading the config. Done.")).toBeInTheDocument();
     await waitFor(() => expect(source.closed).toBe(true));
     expect(screen.queryByText("Reading")).not.toBeInTheDocument();
+  });
+
+  it("says what the assistant is doing while nothing is streamed", async () => {
+    mockAssistant({ list: [conv({ status: "running", title: "Live reply" })] });
+    server.use(http.get("/ai/conversations/:id", () => HttpResponse.json({ conversation: conv({ status: "running" }), pending: [], messages: [{ role: "user", content: "write the plugin" }] })));
+    vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
+    renderWithQuery(<AssistantPanel />);
+    await userEvent.click(await screen.findByRole("button", { name: /Live reply/ }));
+    expect(await screen.findByText("Working…")).toBeInTheDocument();
+    const source = await waitFor(() => {
+      expect(FakeEventSource.instances).toHaveLength(1);
+      return FakeEventSource.instances[0];
+    });
+    const push = (frame: AssistantFrame) => act(async () => source.onmessage?.({ data: JSON.stringify(frame) }));
+    await push({ activity: { kind: "thinking" } });
+    expect(screen.getByText("Thinking…")).toBeInTheDocument();
+    await push({ activity: { kind: "preparing", tool: "write_file", count: 12000 } });
+    expect(screen.getByText("Preparing write_file… 12,000 characters")).toBeInTheDocument();
+    await push({ activity: { kind: "compacting" } });
+    expect(screen.getByText("Summarizing the conversation to free up space…")).toBeInTheDocument();
+    await push({ text: "Done." });
+    expect(screen.getByText("Done.")).toBeInTheDocument();
+    await push({ activity: { kind: "thinking", count: 1 }, flush: true });
+    expect(await screen.findByText("Thinking… 1 token")).toBeInTheDocument();
+    await push({ text: "Half a repl" });
+    source.readyState = FakeEventSource.CLOSED;
+    act(() => source.onerror?.());
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2), { timeout: 4000 });
+    act(() => FakeEventSource.instances[1].onopen?.());
+    expect(screen.queryByText("Half a repl")).not.toBeInTheDocument();
   });
 
   it("shows API errors from sending", async () => {

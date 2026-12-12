@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -36,6 +37,10 @@ const (
 	aiCLIIdle      = 10 * time.Minute
 	aiCLIGrace     = 5 * time.Second
 	aiCLIMax       = 10
+
+	aiThinking   = "thinking"
+	aiPreparing  = "preparing"
+	aiCompacting = "compacting"
 )
 
 var errAICLIFull = errors.New("claude process limit reached")
@@ -156,6 +161,8 @@ type aiEvent struct {
 	IsError         bool                `json:"is_error"`
 	Result          string              `json:"result"`
 	Usage           anthropic.BetaUsage `json:"usage"`
+	Status          string              `json:"status"`
+	ThinkingTokens  int                 `json:"estimated_tokens_delta"`
 }
 
 func (h *aiHandler) begin(ctx context.Context, conv aiConversation, creds aiCreds, key string, sub bool, runID string, content []anthropic.BetaContentBlockParamUnion) {
@@ -239,6 +246,13 @@ func (h *aiHandler) stream(ctx context.Context, conv aiConversation, runID strin
 			continue
 		}
 		last = ev
+		if ev.ParentToolUseID == "" {
+			if activity, ok := aiCLIActivity(ev); ok {
+				h.pushActivity(conv.ID, activity)
+			} else if ev.Type == "assistant" || ev.Subtype == "status" {
+				h.clearActivity(conv.ID)
+			}
+		}
 		switch ev.Type {
 		case "system":
 			if ev.Subtype != "init" || ev.SessionID == "" || ev.SessionID == conv.SessionID {
@@ -303,6 +317,40 @@ func aiCLIDelta(raw json.RawMessage) string {
 		return ""
 	}
 	return ev.Delta.Text
+}
+
+func aiCLIActivity(ev aiEvent) (aiActivity, bool) {
+	if ev.Subtype == "status" && ev.Status == aiCompacting {
+		return aiActivity{Kind: aiCompacting}, true
+	}
+	if ev.Subtype == "thinking_tokens" {
+		return aiActivity{Kind: aiThinking, Count: ev.ThinkingTokens}, true
+	}
+	if ev.Type != "stream_event" {
+		return aiActivity{}, false
+	}
+	var event struct {
+		Block struct {
+			Type string `json:"type"`
+			Name string `json:"name"`
+		} `json:"content_block"`
+		Delta struct {
+			Type string `json:"type"`
+			JSON string `json:"partial_json"`
+		} `json:"delta"`
+	}
+	if json.Unmarshal(ev.Event, &event) != nil {
+		return aiActivity{}, false
+	}
+	switch {
+	case event.Block.Type == "thinking":
+		return aiActivity{Kind: aiThinking}, true
+	case event.Block.Type == "tool_use":
+		return aiActivity{Kind: aiPreparing, Tool: strings.TrimPrefix(event.Block.Name, aiMCPPrefix)}, true
+	case event.Delta.Type == "input_json_delta":
+		return aiActivity{Kind: aiPreparing, Count: utf8.RuneCountInString(event.Delta.JSON)}, true
+	}
+	return aiActivity{}, false
 }
 
 func aiCLIArgs(conv aiConversation, mcpURL, token string, admin bool, linear ...string) []string {

@@ -158,15 +158,23 @@ export interface AssistantPending {
   path: string;
 }
 
+export interface AssistantActivity {
+  kind: "thinking" | "preparing" | "compacting";
+  tool?: string;
+  count?: number;
+}
+
 export interface AssistantFrame {
   text?: string;
   agents?: Record<string, string>;
+  activity?: AssistantActivity;
   flush?: boolean;
 }
 
 export interface AssistantLive {
   text: string;
   agents: Record<string, string>;
+  activity?: AssistantActivity;
 }
 
 export interface AssistantDetail {
@@ -253,7 +261,8 @@ export function useAssistantStatus() {
 const NO_LIVE: AssistantLive = { text: "", agents: {} };
 
 export function useAssistantStream(id: string | null, active: boolean, onFlush: () => Promise<unknown>): AssistantLive {
-  const [live, setLive] = useState({ id: "", ...NO_LIVE });
+  const [live, setLive] = useState<AssistantLive & { id: string }>({ id: "", ...NO_LIVE });
+  const [attempt, setAttempt] = useState(0);
   const flush = useRef(onFlush);
   useEffect(() => {
     flush.current = onFlush;
@@ -261,6 +270,11 @@ export function useAssistantStream(id: string | null, active: boolean, onFlush: 
   useEffect(() => {
     if (!id || !active || typeof EventSource === "undefined") return () => {};
     const source = new EventSource(conversationPath(id, "/stream"), { withCredentials: true });
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    source.onopen = () => setLive({ id, ...NO_LIVE });
+    source.onerror = () => {
+      if (source.readyState === EventSource.CLOSED) retry = setTimeout(() => setAttempt((n) => n + 1), 3000);
+    };
     source.onmessage = (event) => {
       let frame: AssistantFrame;
       try {
@@ -268,14 +282,18 @@ export function useAssistantStream(id: string | null, active: boolean, onFlush: 
       } catch {
         return;
       }
-      if (frame.flush) {
-        void flush.current().then(() => setLive({ id, text: "", agents: frame.agents ?? {} }));
-        return;
-      }
-      setLive({ id, text: frame.text ?? "", agents: frame.agents ?? {} });
+      const { text, agents = {}, activity } = frame;
+      setLive((old) => {
+        const shown = old.id === id ? old : NO_LIVE;
+        return { id, text: text ?? shown.text, agents: frame.flush ? shown.agents : agents, activity };
+      });
+      if (frame.flush) void flush.current().then(() => setLive((old) => ({ ...old, id, text: text ?? "", agents })));
     };
-    return () => source.close();
-  }, [id, active]);
+    return () => {
+      clearTimeout(retry);
+      source.close();
+    };
+  }, [id, active, attempt]);
   return active && live.id === id ? live : NO_LIVE;
 }
 

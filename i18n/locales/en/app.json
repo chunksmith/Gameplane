@@ -1315,6 +1315,18 @@
     "defaultMessage": "Users & RBAC",
     "description": "Sidebar: navigation link to users and roles"
   },
+  "web.components.assistant.assistant_panel.activity_compacting": {
+    "defaultMessage": "Summarizing the conversation to free up space…",
+    "description": "Assistant panel: status text in the thread while a conversation that has become too long is being summarized; this can take a few minutes"
+  },
+  "web.components.assistant.assistant_panel.activity_preparing": {
+    "defaultMessage": "{count, plural, =0 {Preparing {tool}…} one {Preparing {tool}… # character} other {Preparing {tool}… # characters}}",
+    "description": "Assistant panel: status text in the thread while the model writes the input of a tool call, for example the contents of a file; {tool} is the tool name and {count} the number of characters written so far"
+  },
+  "web.components.assistant.assistant_panel.activity_thinking": {
+    "defaultMessage": "{count, plural, =0 {Thinking…} one {Thinking… # token} other {Thinking… # tokens}}",
+    "description": "Assistant panel: status text in the thread while the model thinks before it answers; {count} is the number of tokens it has thought so far"
+  },
   "web.components.assistant.assistant_panel.acts_with_your_permissions": {
     "defaultMessage": "Acts with your permissions",
     "description": "Assistant panel: chip above the message box reminding that the assistant acts with the user's own permissions; keep it short"
