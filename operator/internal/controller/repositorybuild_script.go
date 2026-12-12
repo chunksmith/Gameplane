@@ -6,48 +6,67 @@ import (
 	gameplanev1alpha1 "github.com/GameplanePanel/gameplane/operator/api/v1alpha1"
 )
 
-const buildScriptArtifacts = `main=""
-main_shaded=""
-for jar in @DIR@/*.jar; do
-  [ -f "$jar" ] || continue
-  name=$(basename "$jar")
-  case "$name" in
-    original-*|*-sources.jar|*-javadoc.jar|*-plain.jar) continue ;;
-  esac
-  shaded=""
-  if [ -f "@DIR@/original-$name" ]; then shaded=" shaded"; fi
-  echo "::artifact:: $jar $(wc -c < "$jar" | tr -d ' ') $(sha256sum "$jar" | cut -d' ' -f1)$shaded"
-  if [ -z "$main" ] || { [ -n "$shaded" ] && [ -z "$main_shaded" ]; }; then
-    main="$jar"
-    main_shaded="$shaded"
-  fi
+const buildScriptHeader = `set -eu
+cd /repo
+artifact() {
+  echo "::artifact:: $1 $(wc -c < "$1" | tr -d ' ') $(sha256sum "$1" | cut -d' ' -f1)$2"
+}
+`
+
+const buildScriptArtifacts = `mains=""
+for dir in @DIRS@; do
+  main=""
+  main_shaded=""
+  for jar in "$dir"/*.jar; do
+    [ -f "$jar" ] || continue
+    name=$(basename "$jar")
+    case "$name" in
+      original-*|*-sources.jar|*-javadoc.jar|*-plain.jar) continue ;;
+    esac
+    shaded=""
+    if [ -f "$dir/original-$name" ]; then shaded=" shaded"; fi
+    artifact "$jar" "$shaded"
+    if [ -z "$main" ] || { [ -n "$shaded" ] && [ -z "$main_shaded" ]; }; then
+      main="$jar"
+      main_shaded="$shaded"
+    fi
+  done
+  if [ -n "$main" ]; then mains="$mains $main"; fi
 done
 `
 
-const buildScriptMaven = `set -eu
-cd /repo
-mvn -s /etc/gameplane-build/settings.xml $BUILD_ARGS
+const buildScriptMaven = `mvn -s /etc/gameplane-build/settings.xml $BUILD_ARGS
+find "$HOME" -mindepth 2 -name '*.jar' | while read -r jar; do
+  mkdir -p target/shaded
+  cp "$jar" target/shaded/
+  artifact "target/shaded/$(basename "$jar")" " shaded"
+done
 `
 
 const buildScriptMavenPublish = `published=false
-if [ "${BUILD_PUBLISH:-}" = "true" ] && [ -n "${GAMEPLANE_MAVEN_URL:-}" ] && [ -n "${GAMEPLANE_MAVEN_WRITE_TOKEN:-}" ] && [ -n "$main" ]; then
-  pom=pom.xml
-  for reduced in dependency-reduced-pom.xml target/dependency-reduced-pom.xml; do
-    if [ -f "$reduced" ]; then pom="$reduced"; fi
-  done
-  repository=releases
-  case "$(basename "$main")" in *-SNAPSHOT*) repository=snapshots ;; esac
-  if mvn -s /etc/gameplane-build/settings.xml -B deploy:deploy-file -Dfile="$main" -DpomFile="$pom" -DrepositoryId=gameplane-deploy -Durl="$GAMEPLANE_MAVEN_URL/$repository"; then
-    published=true
-  else
+deploy() {
+  if ! mvn -s /etc/gameplane-build/settings.xml -B -N deploy:deploy-file -Dfile="$1" -DpomFile="$2" -DrepositoryId=gameplane-deploy -Durl="$GAMEPLANE_MAVEN_URL/$repository"; then
     echo "publish failed"
+    published=false
   fi
+}
+if [ "${BUILD_PUBLISH:-}" = "true" ] && [ -n "${GAMEPLANE_MAVEN_URL:-}" ] && [ -n "${GAMEPLANE_MAVEN_WRITE_TOKEN:-}" ] && [ -n "$mains" ]; then
+  published=true
+  for main in $mains; do
+    module="${main%target/*}"
+    pom="${module}pom.xml"
+    for reduced in "${module}dependency-reduced-pom.xml" "${module}target/dependency-reduced-pom.xml"; do
+      if [ -f "$reduced" ]; then pom="$reduced"; fi
+    done
+    repository=releases
+    case "$(basename "$main")" in *-SNAPSHOT*) repository=snapshots ;; esac
+    deploy "$main" "$pom"
+  done
+  if grep -q '<packaging>pom</packaging>' pom.xml; then deploy pom.xml pom.xml; fi
 fi
 `
 
-const buildScriptGradle = `set -eu
-cd /repo
-gradle_cmd=gradle
+const buildScriptGradle = `gradle_cmd=gradle
 if [ -f ./gradlew ]; then gradle_cmd="sh ./gradlew"; fi
 $gradle_cmd --init-script /etc/gameplane-build/gameplane.gradle $BUILD_ARGS
 `
@@ -68,12 +87,12 @@ echo "::cache:: $(du -sb /cache | cut -f1)"
 
 func renderBuildScript(tool gameplanev1alpha1.BuildTool) string {
 	if tool == gameplanev1alpha1.BuildToolGradle {
-		return buildScriptGradle +
-			strings.ReplaceAll(buildScriptArtifacts, "@DIR@", "build/libs") +
+		return buildScriptHeader + buildScriptGradle +
+			strings.ReplaceAll(buildScriptArtifacts, "@DIRS@", "build/libs") +
 			buildScriptGradlePublish + buildScriptFooter
 	}
-	return buildScriptMaven +
-		strings.ReplaceAll(buildScriptArtifacts, "@DIR@", "target") +
+	return buildScriptHeader + buildScriptMaven +
+		strings.ReplaceAll(buildScriptArtifacts, "@DIRS@", "target */target") +
 		buildScriptMavenPublish + buildScriptFooter
 }
 

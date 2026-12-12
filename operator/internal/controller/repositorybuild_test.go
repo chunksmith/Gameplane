@@ -45,7 +45,7 @@ func TestParseBuildMarkersSkipsMalformedLines(t *testing.T) {
 
 func TestRenderBuildScript(t *testing.T) {
 	maven := renderBuildScript(gameplanev1alpha1.BuildToolMaven)
-	for _, want := range []string{"set -eu", "mvn -s /etc/gameplane-build/settings.xml $BUILD_ARGS", "target/*.jar", "::published:: $published"} {
+	for _, want := range []string{"set -eu", "mvn -s /etc/gameplane-build/settings.xml $BUILD_ARGS", "for dir in target */target;", "target/shaded", "::published:: $published"} {
 		if !strings.Contains(maven, want) {
 			t.Errorf("maven script missing %q", want)
 		}
@@ -55,7 +55,7 @@ func TestRenderBuildScript(t *testing.T) {
 	}
 
 	gradle := renderBuildScript(gameplanev1alpha1.BuildToolGradle)
-	for _, want := range []string{"if [ -f ./gradlew ]", "sh ./gradlew", "--init-script /etc/gameplane-build/gameplane.gradle", "build/libs/*.jar", "::cache:: "} {
+	for _, want := range []string{"if [ -f ./gradlew ]", "sh ./gradlew", "--init-script /etc/gameplane-build/gameplane.gradle", "for dir in build/libs;", "::cache:: "} {
 		if !strings.Contains(gradle, want) {
 			t.Errorf("gradle script missing %q", want)
 		}
