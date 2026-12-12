@@ -47,6 +47,7 @@ description: "Task list for Feature 029: Repositories"
 - [X] T025 Operator: repo-agent image for the sidecar and files pod of GameServers annotated `gameplane.local/git: "true"`; test
 - [X] T026 API: `/servers/{name}/git/*` through the shared proxy, `servers:push`, `PUT /servers/{name}:git`; tests
 - [X] T027 Web: shared `GitTab` on a `ResourceTarget`, server Git tab and Enable Git panel; tests
+- [X] T028 API: background fetch of every ready repository with the owner's token, every five minutes (2026-12-12); test
 
 ## Phase 5: Docs and E2E
 

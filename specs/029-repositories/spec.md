@@ -60,6 +60,7 @@
 
 - Each user's token is a managed Secret `gameplane-github-<userID>` in the control namespace with key `token`, label `gameplane.local/github-token=true`, written through `upsertLabelledSecret`. It is never returned; reads report `keySet`, `keyHint` (last 4) and the verified `login`.
 - For every network operation (clone, fetch, pull, push), the API reads the **acting user's** Secret and passes it to the repo agent in the `X-Gameplane-Git-Token` header over the mTLS channel. The agent hands it to Git through `GIT_ASKPASS` for that one command, never writes it to disk or to `.git/config`, and redacts it from output. A missing token answers `428 github_token_required`.
+- **Background fetch (decided 2026-12-12, maintainer request).** Every five minutes the API runs `git fetch --prune` in each ready repository with the **owner's** token. This is the one network operation that does not use the acting user's token. It never pulls. A repository whose owner has no token, or whose agent is busy, is skipped until the next round.
 - Commits use the acting user's GitHub name and `<id>+<login>@users.noreply.github.com`, read from `GET https://api.github.com/user` when the token is saved.
 - Remote URLs are HTTPS on `github.com` only in v1; the agent dials through `netguard.IsPublic`.
 

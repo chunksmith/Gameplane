@@ -420,6 +420,7 @@ func main() {
 		repoAgent := ws.NewRepoAgent(cfg.agentCABundle, cfg.agentClientCert, cfg.agentClientKey, githubTokens.Credentials)
 		handlers.MountRepositories(p, reg, store, repoAgent, githubTokens)
 		repoAgent.MountServers(p, reg)
+		go handlers.RunRepositoryAutoFetch(ctx, reg, repoAgent, githubTokens)
 		handlers.MountRepositoryBuilds(p, reg, r, auditor)
 		handlers.MountMavenIntegration(p, k8s, cfg.namespace)
 		handlers.MountAI(p, store, r, handlers.AIKeyReader(k8s, cfg.namespace), handlers.NewAILinearKeys(k8s, cfg.namespace), auditor)

@@ -564,7 +564,13 @@ token is the asset to protect.
   (`fetch`, `pull`, `push`, `commit` with `push`, and the clone the API starts)
   over the API → agent mTLS channel. Browser-supplied values of the token and
   commit-identity headers are dropped. A user without a token gets
-  `428 github_token_required`; nobody else's token is ever used for them.
+  `428 github_token_required`; nobody else's token is ever used for them,
+  except by the background fetch below.
+- **Background fetch.** Every five minutes the API runs `git fetch` in each
+  ready repository with the **owner's** token, so the ahead and behind counts
+  stay current for everyone who can read the repository. It only updates
+  remote-tracking refs: it never pulls, pushes or changes the working tree. A
+  repository whose owner has no token is skipped.
 - **In the agent.** The token reaches Git only through `GIT_ASKPASS` (the agent
   binary re-executed as the askpass helper) for that one command. It is never
   written to disk, to `.git/config` or to a credential helper (`credential.helper`

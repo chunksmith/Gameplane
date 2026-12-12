@@ -351,6 +351,15 @@ func (a *RepoAgent) Clone(ctx context.Context, ns, name, uid, url, branch string
 	return nil
 }
 
+// Fetch runs git fetch in the repository's working copy with token.
+func (a *RepoAgent) Fetch(ctx context.Context, ns, name, uid, token string) error {
+	code, err := a.call(ctx, ns, name, uid, http.MethodPost, "/git/fetch", http.Header{gitAuthHeader: {token}}, nil, nil)
+	if err == nil && code != http.StatusOK {
+		err = fmt.Errorf("agent fetch: status %d", code)
+	}
+	return err
+}
+
 func (a *RepoAgent) call(ctx context.Context, ns, name, uid, method, agentPath string, extra http.Header, body []byte, out any) (int, error) {
 	if a.transport == nil {
 		return 0, errors.New("agent mTLS not configured")
