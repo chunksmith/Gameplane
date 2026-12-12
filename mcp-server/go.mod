@@ -3,11 +3,11 @@ module github.com/GameplanePanel/gameplane/mcp-server
 go 1.26.0
 
 require (
-	github.com/modelcontextprotocol/go-sdk v1.8.0
-	k8s.io/api v0.37.2
-	k8s.io/apimachinery v0.37.2
-	k8s.io/client-go v0.37.2
-	sigs.k8s.io/controller-runtime v0.25.2
+	github.com/modelcontextprotocol/go-sdk v1.9.0
+	k8s.io/api v0.37.3
+	k8s.io/apimachinery v0.37.3
+	k8s.io/client-go v0.37.3
+	sigs.k8s.io/controller-runtime v0.25.3
 )
 
 require (
