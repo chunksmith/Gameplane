@@ -339,6 +339,7 @@ func aiCLISpec(conv aiConversation, token string, admin bool, linear []string) s
 }
 
 func aiCLIEnv(token string, admin bool) []string {
+	toolTimeout := strconv.FormatInt((aiApprovalWait + 5*time.Minute).Milliseconds(), 10)
 	env := []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin",
 		"HOME=" + aiClaudeHome,
@@ -349,7 +350,8 @@ func aiCLIEnv(token string, admin bool) []string {
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
 		"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
 		"CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",
-		"MCP_TOOL_TIMEOUT=" + strconv.FormatInt((aiApprovalWait+5*time.Minute).Milliseconds(), 10),
+		"MCP_TOOL_TIMEOUT=" + toolTimeout,
+		"CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=" + toolTimeout,
 	}
 	if admin {
 		env = append(env, "SHELL=/bin/bash",

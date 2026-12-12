@@ -274,3 +274,16 @@ func TestAIServerInput(t *testing.T) {
 		t.Errorf("server_status on another server = %+v %v", in, err)
 	}
 }
+
+func TestAIServerRows(t *testing.T) {
+	raw := `{"items":[{"target":{"cluster":"local","namespace":"games","name":"lobby","uid":"u1"},"resource":{"metadata":{"managedFields":[{"manager":"x"}]},"spec":{"templateRef":{"name":"paper"},"env":[{"name":"A","value":"b"}]},"status":{"phase":"Running","agent":{"gameVersion":"1.21.11","playersOnline":0,"playersMax":50}}},"permissions":["servers:read"]},` +
+		`{"target":{"cluster":"eu","namespace":"games","name":"proxy","uid":"u2"},"resource":{"spec":{"templateRef":{"name":"velocity"}},"status":{"phase":"Suspended"}},"permissions":[]}],"partial":true,"issues":[{"cluster":"us","code":"unavailable","message":"Location unavailable."}],"totalReturned":2}`
+	want := `{"items":[{"name":"lobby","namespace":"games","cluster":"local","template":"paper","gameVersion":"1.21.11","phase":"Running","playersOnline":0,"playersMax":50},` +
+		`{"name":"proxy","namespace":"games","cluster":"eu","template":"velocity","phase":"Suspended"}],"partial":true,"issues":[{"cluster":"us","code":"unavailable","message":"Location unavailable."}],"totalReturned":2}`
+	if got := string(aiServerRows([]byte(raw))); got != want {
+		t.Errorf("rows = %s", got)
+	}
+	if got := string(aiServerRows([]byte("nope"))); got != "nope" {
+		t.Errorf("fallback = %s", got)
+	}
+}

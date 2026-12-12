@@ -21,6 +21,7 @@ const (
 	aiRunAction    = "run_action"
 	aiBackupsList  = "backups_list"
 	aiBackupCreate = "backup_create"
+	aiFleetServers = "/fleet/servers"
 )
 
 var (
@@ -31,7 +32,7 @@ var (
 )
 
 var aiServerTools = []aiToolSpec{
-	{name: aiServersList, description: "List every server the user can see, across clusters, with the namespace and cluster the other server tools need.", properties: map[string]any{}},
+	{name: aiServersList, description: "List every server the user can see, across clusters: its name, the namespace and cluster the other server tools need, template, game version, phase and player count. GET /servers/{name} through gameplane_api shows one in full.", properties: map[string]any{}},
 	aiScopedSpec(aiServerStatus, "Show a server's live status from its agent, or with events its recent Kubernetes pod events (scheduling, image pulls, crashes).", nil, map[string]any{
 		"events": map[string]any{"type": "boolean", "description": "Show the pod events instead of the status"},
 	}),
@@ -62,6 +63,56 @@ var aiServerTools = []aiToolSpec{
 	}),
 	aiScopedSpec(aiBackupsList, "List backups: in a server conversation without server that server's, otherwise every backup in the namespace. Read one with GET /backups/{name} and delete one with DELETE /backups/{name} through gameplane_api.", nil, nil),
 	aiScopedSpec(aiBackupCreate, "Start a manual backup of a server.", nil, nil),
+}
+
+type aiServerRow struct {
+	Name          string `json:"name"`
+	Namespace     string `json:"namespace"`
+	Cluster       string `json:"cluster"`
+	Template      string `json:"template"`
+	GameVersion   string `json:"gameVersion,omitempty"`
+	Phase         string `json:"phase"`
+	PlayersOnline *int32 `json:"playersOnline,omitempty"`
+	PlayersMax    *int32 `json:"playersMax,omitempty"`
+}
+
+func aiServerRows(data []byte) []byte {
+	type item struct {
+		Target   fleetTarget `json:"target"`
+		Resource struct {
+			Spec struct {
+				TemplateRef struct {
+					Name string `json:"name"`
+				} `json:"templateRef"`
+			} `json:"spec"`
+			Status struct {
+				Phase string `json:"phase"`
+				Agent struct {
+					GameVersion   string `json:"gameVersion"`
+					PlayersOnline *int32 `json:"playersOnline"`
+					PlayersMax    *int32 `json:"playersMax"`
+				} `json:"agent"`
+			} `json:"status"`
+		} `json:"resource"`
+	}
+	var fleet fleetResult[item]
+	if json.Unmarshal(data, &fleet) != nil {
+		return data
+	}
+	rows := make([]aiServerRow, 0, len(fleet.Items))
+	for _, server := range fleet.Items {
+		status := server.Resource.Status
+		rows = append(rows, aiServerRow{
+			Name: server.Target.Name, Namespace: server.Target.Namespace, Cluster: server.Target.Cluster,
+			Template: server.Resource.Spec.TemplateRef.Name, GameVersion: status.Agent.GameVersion, Phase: status.Phase,
+			PlayersOnline: status.Agent.PlayersOnline, PlayersMax: status.Agent.PlayersMax,
+		})
+	}
+	out, err := json.Marshal(fleetResult[aiServerRow]{Items: rows, Partial: fleet.Partial, Issues: fleet.Issues, TotalReturned: fleet.TotalReturned})
+	if err != nil {
+		return data
+	}
+	return out
 }
 
 func aiIsServerTool(name string) bool {
@@ -110,7 +161,7 @@ func aiServerInput(conv aiConversation, name string, raw json.RawMessage) (aiToo
 		}
 	}
 	if name == aiServersList {
-		return aiToolInput{Method: http.MethodGet, Path: "/fleet/servers"}, nil
+		return aiToolInput{Method: http.MethodGet, Path: aiFleetServers}, nil
 	}
 	if err := aiCheckServer(conv, aiFileInput{Server: in.Server, Namespace: in.Namespace}); err != nil {
 		return aiToolInput{}, err

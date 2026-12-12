@@ -242,6 +242,9 @@ func (h *aiHandler) request(ctx context.Context, conv aiConversation, creds aiCr
 	if conv.Server != "" && in.Query["namespace"] == "" && method == http.MethodGet && status == http.StatusOK && aiServerRefKinds[seg] && in.Path == "/"+seg {
 		data = aiFilterItems(data, conv.Server)
 	}
+	if method == http.MethodGet && status == http.StatusOK && in.Path == aiFleetServers {
+		data = aiServerRows(data)
+	}
 	return status, data
 }
 

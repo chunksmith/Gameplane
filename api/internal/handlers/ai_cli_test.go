@@ -230,7 +230,7 @@ func TestAICLIRun(t *testing.T) {
 		!hasArg(first.args, "--input-format", "stream-json") || !slices.Contains(first.args, "--include-partial-messages") {
 		t.Errorf("first spawn = %v %v", first.sent(), first.args)
 	}
-	if !slices.Contains(first.env, "CLAUDE_CODE_OAUTH_TOKEN=oat-test") || !slices.Contains(first.env, "MCP_TOOL_TIMEOUT=2100000") {
+	if !slices.Contains(first.env, "CLAUDE_CODE_OAUTH_TOKEN=oat-test") || !slices.Contains(first.env, "MCP_TOOL_TIMEOUT=2100000") || !slices.Contains(first.env, "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=2100000") {
 		t.Errorf("env = %v", first.env)
 	}
 	if f.h.liveRun(conv.ID) == nil {
@@ -644,6 +644,30 @@ func TestAICLIApprovalKeepsStreaming(t *testing.T) {
 		t.Fatalf("approval = %d %s", rr.Code, rr.Body.String())
 	}
 	f.wait(conv.ID, aiIdle)
+}
+
+func TestAICLIAbandonedApproval(t *testing.T) {
+	awaiting := make(chan struct{})
+	result := make(chan string, 1)
+	f, _ := newCLIFixture(t, func(call *aiSpawn, emit func(string)) {
+		emit(cliInit)
+		go func() {
+			result <- cliTool(t, call.args, map[string]any{"method": "DELETE", "path": "/servers/lobby/files/delete", "query": map[string]string{"path": "/a.jar"}})
+		}()
+		<-awaiting
+		emit(cliAssistant(`{"type":"text","text":"No answer."}`))
+		emit(cliDone)
+	})
+	conv := f.create(map[string]any{"prompt": "delete a", "server": "lobby", "namespace": "games"})
+	f.wait(conv.ID, aiAwaiting)
+	close(awaiting)
+	f.wait(conv.ID, aiIdle)
+	if got := <-result; got != "The user declined this action." {
+		t.Errorf("result = %q", got)
+	}
+	if got, _, _ := f.detail(conv.ID, ""); got.Status != aiIdle {
+		t.Errorf("status after the abandoned approval ended = %s", got.Status)
+	}
 }
 
 func TestAICLIRestartResetsWaiting(t *testing.T) {

@@ -858,8 +858,8 @@ func (h *aiHandler) appendRaw(ctx context.Context, id, runID string, data []byte
 
 func (h *aiHandler) settle(ctx context.Context, id, runID, status, message string) {
 	if _, err := h.store.DB.ExecContext(ctx,
-		`UPDATE ai_conversations SET status = ?, error = ?, updated_at = ? WHERE id = ? AND run_id = ? AND status = ?`,
-		status, message, aiNow(), id, runID, aiRunning); err != nil {
+		`UPDATE ai_conversations SET status = ?, error = ?, updated_at = ? WHERE id = ? AND run_id = ? AND status IN (?, ?)`,
+		status, message, aiNow(), id, runID, aiRunning, aiAwaiting); err != nil {
 		slog.Warn("settle ai run", "id", id, "err", err)
 	}
 	h.pushFlush(id)
