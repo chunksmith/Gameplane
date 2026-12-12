@@ -148,6 +148,7 @@ export interface AICfg {
   defaultMode?: string;
   apiKeySet: boolean;
   subscriptionSet?: boolean;
+  codexSet?: boolean;
   linearEnabled?: boolean;
   linearComment?: boolean;
   linearWrite?: boolean;

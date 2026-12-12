@@ -6,6 +6,42 @@ import "net/http"
 // plain http.Error text to localizable messages (US5).
 var serverEntries = []Entry{
 	{
+		ID:          "server.ai.codex_token",
+		English:     "Use a Codex access token from your ChatGPT workspace. Platform API keys are not supported.",
+		Description: "Assistant error when the admin enters a Platform API key or invalid Codex token.",
+		Status:      http.StatusUnprocessableEntity,
+	},
+	{
+		ID:          "server.ai.codex_unmanaged",
+		English:     "An unmanaged Secret already exists for Codex.",
+		Description: "Assistant error when the admin would overwrite an unmanaged credential.",
+		Status:      http.StatusConflict,
+	},
+	{
+		ID:          "server.ai.disabled",
+		English:     "The AI assistant is disabled.",
+		Description: "Assistant error when the user begins ChatGPT sign-in while the assistant is disabled.",
+		Status:      http.StatusForbidden,
+	},
+	{
+		ID:          "server.ai.login_starting",
+		English:     "ChatGPT sign-in is starting. Try again shortly.",
+		Description: "Assistant error when the user requests another device code during sign-in startup.",
+		Status:      http.StatusConflict,
+	},
+	{
+		ID:          "server.ai.codex_active",
+		English:     "Stop your active GPT conversations before disconnecting ChatGPT.",
+		Description: "Assistant error when the user tries to disconnect while Codex is active.",
+		Status:      http.StatusConflict,
+	},
+	{
+		ID:          "server.ai.invalid_model",
+		English:     "Choose an available assistant model.",
+		Description: "Assistant error when the user saves an unknown model preference.",
+		Status:      http.StatusBadRequest,
+	},
+	{
 		ID:          "server.auth.csrf_mismatch",
 		English:     "csrf mismatch",
 		Description: "API error from the session layer (sessions.go:Authenticate).",

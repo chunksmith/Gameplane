@@ -861,14 +861,14 @@ describe("FilesTab", () => {
     expect(await screen.findByRole("complementary", { name: "Folder tree" })).toBeInTheDocument();
   });
 
-  it("opens the Claude chat from the list view", async () => {
+  it("opens the Assistant chat from the list view", async () => {
     mockServerProperties({ "GET /ai/status": () => jsonRes({ enabled: false, configured: false }) });
     renderWithQuery(<Harness />);
     await screen.findByText("server.properties");
-    const ask = screen.getByRole("button", { name: "Ask Claude" });
+    const ask = screen.getByRole("button", { name: "Ask the assistant" });
     expect(ask).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(ask);
-    expect(await screen.findByRole("region", { name: "Claude chat" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Assistant chat" })).toBeInTheDocument();
     expect(ask).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -1053,7 +1053,7 @@ describe("FilesTab", () => {
     expect(menu.getByRole("menuitem", { name: "Delete" })).toBeDisabled();
   });
 
-  it("keeps the Claude chat open when another file is opened", async () => {
+  it("keeps the Assistant chat open when another file is opened", async () => {
     window.localStorage.setItem("gameplane.files.view", "tree");
     mockRoutes({
       [ROOT_LIST]: () => jsonRes(TWO_FILES),
@@ -1063,13 +1063,13 @@ describe("FilesTab", () => {
     });
     renderWithQuery(<Harness initialPath="/server.properties" />);
     await screen.findByTestId("monaco");
-    fireEvent.click(screen.getByRole("button", { name: "Ask Claude" }));
-    expect(await screen.findByRole("region", { name: "Claude chat" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ask the assistant" }));
+    expect(await screen.findByRole("region", { name: "Assistant chat" })).toBeInTheDocument();
     const folderTree = within(screen.getByRole("complementary", { name: "Folder tree" }));
     fireEvent.click(folderTree.getByRole("button", { name: "config.yaml" }));
     await waitFor(() => expect(currentPath()).toBe("/config.yaml"));
-    expect(await screen.findByRole("region", { name: "Claude chat" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ask Claude" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("region", { name: "Assistant chat" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ask the assistant" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows selection actions in the same toolbar row as the folder buttons", async () => {

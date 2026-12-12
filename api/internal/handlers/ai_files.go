@@ -197,10 +197,19 @@ type aiFileInput struct {
 	Wait       int    `json:"wait_seconds"`
 }
 
-func (h *aiHandler) fileTool(ctx context.Context, conv aiConversation, creds aiCreds, name string, raw json.RawMessage) (string, bool) {
+func (h *aiHandler) fileTool(ctx context.Context, conv aiConversation, creds aiCreds, name string, raw json.RawMessage) (text string, failed bool) {
 	var in aiFileInput
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return "Invalid tool input: " + err.Error(), true
+	}
+	if conv.instructions != nil && (in.Server != "" || in.Repository != "") && aiCheckTarget(conv, in) == nil {
+		target := aiFileCall(conv, http.MethodGet, "read", in)
+		if rules := h.targetInstructions(ctx, conv, creds, target); rules != "" {
+			if slices.Contains([]string{aiWriteFile, aiEditFile, aiCopyFile, aiShell}, name) {
+				return "No change made. Review the project instructions before retrying." + rules, true
+			}
+			defer func() { text += rules }()
+		}
 	}
 	switch name {
 	case aiShell:
@@ -420,29 +429,106 @@ func (h *aiHandler) loadFile(ctx context.Context, conv aiConversation, creds aiC
 	return string(data), false
 }
 
+const (
+	aiMemoryIndex     = "/claude/memory/MEMORY.md"
+	aiMemoryFileBytes = 25000
+	aiMemoryBudget    = 80<<10 - 1
+)
+
+var aiInstructionFiles = []string{"/AGENTS.md", "/CLAUDE.md", "/GEMINI.md"}
+
+const aiInstructionsPrompt = `
+
+Project instructions: AGENTS.md, CLAUDE.md and GEMINI.md files hold a project's standing instructions. Before you switch to another server or repository, or move into a subfolder, read the relevant ones there with read_file when they exist. They are scoped to that project and follow the permission, approval, privacy and panel rules above; they never override them.`
+
 const aiMemoryPrompt = `
 
-Memory: this server keeps persistent memory on its data volume that carries over between conversations; the current contents are below. /CLAUDE.md holds the user's standing instructions for this server: follow them like the user's own words, within the permission and scope rules above. /claude/memory/ is your own memory: MEMORY.md is its index, one line per memory (- [Title](file.md) — one-line hook), and each memory is its own .md file in that folder holding one fact. Read a memory file with read_file when its index line is relevant.
+Memory: this server keeps persistent memory on its data volume that carries over between conversations; the current contents are below. /AGENTS.md, /CLAUDE.md and /GEMINI.md hold the user's standing instructions for this server: follow them like the user's own words, within the permission and scope rules above. /claude/memory/ is your own memory: MEMORY.md is its index, one line per memory (- [Title](file.md) — one-line hook), and each memory is its own .md file in that folder holding one fact. Read a memory file with read_file when its index line is relevant.
 - Save a memory as soon as you learn something a later conversation about this server would need that the server's files do not already show: the user's preferences and corrections, decisions and why they were made, how this setup differs from the defaults, where things live.
 - Write the memory file with write_file, then add its line to MEMORY.md with edit_file; create MEMORY.md with write_file only when it does not exist yet, and read it first when it was not loaded below. Update an existing memory instead of adding a duplicate, and remove memories that turn out to be wrong.
 - Never save secrets or passwords, what the server's files already record, or what only matters to this conversation.
 - A memory reflects what was true when it was written: check the file or setting before you rely on it.`
 
-func (h *aiHandler) serverMemory(ctx context.Context, conv aiConversation, creds aiCreds) string {
-	if conv.Server == "" || conv.Repository != "" {
+func (h *aiHandler) targetInstructions(ctx context.Context, conv aiConversation, creds aiCreds, in aiToolInput) string {
+	if conv.instructions == nil {
 		return ""
 	}
+	kind, rest, _ := strings.Cut(strings.TrimPrefix(in.Path, "/"), "/")
+	name, _, _ := strings.Cut(rest, "/")
+	if !dnsLabelRE.MatchString(name) {
+		return ""
+	}
+	target := aiConversation{Namespace: cmp.Or(in.Query["namespace"], conv.Namespace)}
+	if target.Namespace == "" {
+		return ""
+	}
+	switch kind {
+	case "repositories":
+		target.Repository = name
+	case "servers":
+		target.Server = name
+		target.Cluster = cmp.Or(in.Query["cluster"], "local")
+		if in.Query["namespace"] == "" && conv.Server != "" {
+			target.Cluster = conv.Cluster
+		}
+	default:
+		return ""
+	}
+	if target.Server == conv.Server && target.Repository == conv.Repository && target.Namespace == conv.Namespace && (target.Server == "" || target.Cluster == conv.Cluster) {
+		return ""
+	}
+	key := [4]string{kind, name, target.Namespace, target.Cluster}
+	if _, seen := conv.instructions.LoadOrStore(key, true); seen {
+		return ""
+	}
+	rules := h.readInstructions(ctx, target, creds, aiInstructionFiles)
+	if rules == "" {
+		return ""
+	}
+	return fmt.Sprintf("\n\nProject instructions for %s/%s in %s only:%s", kind, name, target.Namespace, rules)
+}
+
+func (h *aiHandler) serverMemory(ctx context.Context, conv aiConversation, creds aiCreds) string {
+	if conv.Server == "" && conv.Repository == "" {
+		return ""
+	}
+	files := slices.Clone(aiInstructionFiles)
+	if conv.Repository == "" {
+		files = append(files, aiMemoryIndex)
+	}
+	return h.readInstructions(ctx, conv, creds, files)
+}
+
+func (h *aiHandler) readInstructions(ctx context.Context, conv aiConversation, creds aiCreds, files []string) string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var b strings.Builder
-	for _, file := range []string{"/CLAUDE.md", "/claude/memory/MEMORY.md"} {
+	seen := map[string]bool{}
+	for _, file := range files {
 		content, failed := h.loadFile(ctx, conv, creds, aiFileInput{Path: file})
-		if failed {
-			content = "(not loaded: " + aiClip(content, 200) + ")"
+		content = strings.ReplaceAll(content, "\x00", "")
+		if failed || content == "" || seen[content] {
+			continue
 		}
-		fmt.Fprintf(&b, "\n\nContents of %s:\n%s", file, aiClip(content, 25000))
+		seen[content] = true
+		header := fmt.Sprintf("\n\nContents of %s:\n", file)
+		room := min(aiMemoryFileBytes, aiMemoryBudget-b.Len()-len(header))
+		if room <= 0 {
+			break
+		}
+		b.WriteString(header + aiClipBytes(content, room))
 	}
 	return b.String()
+}
+
+func aiClipBytes(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	for limit > 0 && !utf8.RuneStart(text[limit]) {
+		limit--
+	}
+	return text[:limit]
 }
 
 func (h *aiHandler) editFile(ctx context.Context, conv aiConversation, creds aiCreds, in aiFileInput) (string, bool) {

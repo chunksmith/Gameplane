@@ -36,8 +36,19 @@ RUN mkdir -p /out/data /out/keys && chmod 0700 /out/keys && chown 65532:65532 /o
 FROM buildpack-deps:trixie-curl AS claude
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG CLAUDE_CODE_VERSION=2.1.301
+ARG CODEX_VERSION=0.177.4
 ARG KUBECTL_VERSION=1.37.1
 ARG TARGETARCH
+RUN case "${TARGETARCH}" in \
+        amd64) arch=x64; digest="DRvCCqRt4krDATyxcEYVHHniCshGkSlDOAyZXp0APe1y9F3ZFlDnNKZSnGVtQVUPhjR/h5t4GeT8jCp/kUnfFw==" ;; \
+        arm64) arch=arm64; digest="vjnkpPe0ZsQRgJSin3gjQ7pxkwXwjNKl6JCVna1aATurelz76ezktRGvjhkZY+T8GK/bGsjFiBgVAtOXt1nM1Q==" ;; \
+        *) exit 1 ;; \
+    esac \
+    && curl -fsSLo /codex.tgz "https://registry.npmjs.org/@openai/codex/-/codex-${CODEX_VERSION}-linux-${arch}.tgz" \
+    && test "$(openssl dgst -sha512 -binary /codex.tgz | base64 -w0)" = "$digest" \
+    && mkdir /codex \
+    && tar -xzf /codex.tgz -C /codex --strip-components=3 --wildcards 'package/vendor/*' \
+    && chmod 0755 /codex/bin/codex /codex/bin/codex-code-mode-host
 RUN curl -fsSL https://claude.ai/install.sh | bash -s "${CLAUDE_CODE_VERSION}" \
     && cp -L /root/.local/bin/claude /claude \
     && curl -fsSLo /kubectl "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" \
@@ -49,6 +60,7 @@ RUN useradd --no-log-init --uid 65532 --user-group --no-create-home --home-dir /
 WORKDIR /
 COPY --from=build /out/api /api
 COPY --from=claude /claude /usr/local/bin/claude
+COPY --from=claude /codex /opt/codex
 COPY --from=claude /kubectl /usr/local/bin/kubectl
 COPY --from=claude /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 # Seed named Docker volumes with a directory writable by the runtime user.

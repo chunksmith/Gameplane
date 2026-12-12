@@ -8,6 +8,8 @@ export const ASSISTANT_MODELS: ReadonlyArray<{ id: string; label: string }> = [
   { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
   { id: "claude-fable-5-1", label: "Claude Fable 5.1" },
+  { id: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
+  { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
 ];
 
 export const ASSISTANT_EFFORTS: ReadonlyArray<{ id: string; label: string }> = [
@@ -19,6 +21,7 @@ export const ASSISTANT_EFFORTS: ReadonlyArray<{ id: string; label: string }> = [
 ];
 
 const PICK_MESSAGES = defineMessages({
+  chatgpt: { id: "web.lib.assistant.pick_chatgpt", defaultMessage: "ChatGPT subscription", description: "Assistant model picker: source of usage for GPT models" },
   opus: { id: "web.lib.assistant.pick_opus", defaultMessage: "Most capable", description: "Assistant model picker: line under Opus in the model menu; keep it short" },
   sonnet: { id: "web.lib.assistant.pick_sonnet", defaultMessage: "Balanced", description: "Assistant model picker: line under Sonnet in the model menu; keep it short" },
   haiku: { id: "web.lib.assistant.pick_haiku", defaultMessage: "Fastest", description: "Assistant model picker: line under Haiku in the model menu; keep it short" },
@@ -33,6 +36,8 @@ export const ASSISTANT_PICKS: ReadonlyArray<{ model: string; label: string; hint
   { model: "claude-opus-5-5", label: "Opus 5.5", hint: PICK_MESSAGES.opus },
   { model: "claude-sonnet-5-5", label: "Sonnet 5.5", hint: PICK_MESSAGES.sonnet },
   { model: "claude-haiku-5-5", label: "Haiku 5.5", hint: PICK_MESSAGES.haiku },
+  { model: "gpt-6.3-astra", label: "GPT-6.3 Astra", hint: PICK_MESSAGES.chatgpt },
+  { model: "gpt-6.2-sol", label: "GPT-6.2 Sol", hint: PICK_MESSAGES.chatgpt },
 ];
 
 export type AssistantMode = "default" | "auto" | "plan" | "bypassPermissions";
@@ -66,6 +71,13 @@ export interface AssistantStatus {
   defaultMode: AssistantMode;
   linear?: boolean;
   skills?: string[];
+  models?: string[];
+  chatgptConnected?: boolean;
+}
+
+export interface ChatGPTLogin {
+  verificationUrl: string;
+  userCode: string;
 }
 
 export interface LinearAccess {
@@ -207,6 +219,9 @@ const conversationPath = (id: string, action = "") => `/ai/conversations/${encod
 export const Assistant = {
   status: () => api<AssistantStatus>("/ai/status"),
   saveEffort: (effort: string) => api<void>("/ai/effort", { method: "PUT", body: { effort } }),
+  saveModel: (model: string) => api<void>("/ai/model", { method: "PUT", body: { model } }),
+  chatgptLogin: () => api<ChatGPTLogin>("/ai/chatgpt/login", { method: "POST", body: {} }),
+  chatgptLogout: () => api<void>("/ai/chatgpt/login", { method: "DELETE" }),
   list: (scope: AssistantScope, all: boolean) => api<AssistantConversation[]>(`/ai/conversations${scopeQuery(scope, all)}`),
   get: (id: string) => api<AssistantDetail>(conversationPath(id)),
   create: (prompt: string, scope: AssistantScope, mode?: AssistantMode, pick?: AssistantPick, attachments?: AssistantAttachment[]) =>
@@ -236,6 +251,8 @@ export const AssistantAdmin = {
   putSecret: (apiKey: string) => api<{ name: string; keys: string[] }>("/admin/ai/secret", { method: "PUT", body: { apiKey } }),
   putToken: (oauthToken: string) => api<{ name: string; keys: string[] }>("/admin/ai/secret", { method: "PUT", body: { oauthToken } }),
   deleteSecret: () => api<void>("/admin/ai/secret", { method: "DELETE" }),
+  putCodex: (accessToken: string) => api<void>("/admin/ai/codex", { method: "PUT", body: { accessToken } }),
+  deleteCodex: () => api<void>("/admin/ai/codex", { method: "DELETE" }),
 };
 
 export function linearTool(block: AssistantBlock): string {

@@ -41,7 +41,7 @@ describe("AdminSettings AI assistant", () => {
       }),
     );
     await gotoAI();
-    expect(await screen.findByText("Not configured")).toBeInTheDocument();
+    expect(await screen.findAllByText("Not configured")).toHaveLength(2);
     await userEvent.click(screen.getByRole("switch", { name: "Enable the AI assistant" }));
     expect(screen.getByRole("switch", { name: "Enable the AI assistant" })).toHaveAttribute("aria-checked", "true");
     await userEvent.click(screen.getByRole("button", { name: /Set API key/i }));
@@ -87,7 +87,7 @@ describe("AdminSettings AI assistant", () => {
     await gotoAI({ enabled: true, defaultModel: "claude-opus-5-5", defaultEffort: "high", apiKeySet: true });
     expect(await screen.findByText("Configured")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^Remove$/i }));
-    expect(await screen.findByText("Not configured")).toBeInTheDocument();
+    expect(await screen.findAllByText("Not configured")).toHaveLength(2);
     expect(deleted).toBe(false);
     await userEvent.click(screen.getByRole("button", { name: /^Save changes$/i }));
     await waitFor(() => expect(saved).toBeDefined());
@@ -103,6 +103,31 @@ describe("AdminSettings AI assistant", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
     expect(screen.queryByLabelText(/API key/i)).not.toBeInTheDocument();
     expect(screen.getByText("Configured")).toBeInTheDocument();
+  });
+
+  it("stores the Codex token separately and keeps Claude connected", async () => {
+    let token: unknown;
+    let settings: unknown;
+    server.use(
+      http.put("/admin/ai/codex", async ({ request }) => {
+        token = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.put("/admin/config/ai", async ({ request }) => {
+        settings = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await gotoAI({ enabled: true, defaultModel: "claude-opus-5-5", defaultEffort: "high", apiKeySet: true });
+    await userEvent.click(await screen.findByRole("button", { name: "Set access token" }));
+    await userEvent.type(screen.getByLabelText("Codex access token"), "workspace-token");
+    await userEvent.click(screen.getByRole("button", { name: "Use this token" }));
+    await userEvent.click(screen.getByRole("button", { name: /Default model/i }));
+    await userEvent.click(await screen.findByRole("option", { name: "GPT-6.2 Sol" }));
+    expect(token).toBeUndefined();
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(settings).toEqual({ enabled: true, defaultModel: "gpt-6.2-sol", defaultEffort: "high", apiKeySet: true, codexSet: true }));
+    expect(token).toEqual({ accessToken: "workspace-token" });
   });
 
   it("stores a subscription token", async () => {

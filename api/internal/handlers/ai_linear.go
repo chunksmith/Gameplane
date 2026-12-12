@@ -403,7 +403,8 @@ type aiLinearState struct {
 }
 
 func (h *aiHandler) linear(w http.ResponseWriter, req *http.Request) (*aiLinear, bool) {
-	if _, _, _, ok := h.ready(w, req); !ok {
+	a := h.access(req.Context())
+	if _, _, ok := a.ready(w, a.DefaultModel); !ok {
 		return nil, false
 	}
 	l := h.openLinear(req.Context(), auth.UserFromContext(req.Context()).ID)

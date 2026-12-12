@@ -67,7 +67,7 @@ describe("AssistantPanel", () => {
   it("explains when no API key is configured", async () => {
     mockAssistant({ configured: false });
     renderWithQuery(<AssistantPanel />);
-    expect(await screen.findByText("No Claude API key yet")).toBeInTheDocument();
+    expect(await screen.findByText("No assistant credential yet")).toBeInTheDocument();
   });
 
   it("starts a server conversation and renders the transcript", async () => {

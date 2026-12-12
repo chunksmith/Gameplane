@@ -1264,7 +1264,7 @@ function AISection({ initial }: { initial?: AICfg }) {
     <SectionCard
       icon={Sparkles}
       title={intl.formatMessage({ id: "web.routes.admin_settings.ai_assistant", defaultMessage: "AI assistant", description: "Admin settings: title of the AI assistant card that holds the Claude credential and assistant defaults; keep it short" })}
-      subtitle={intl.formatMessage({ id: "web.routes.admin_settings.ai_subtitle", defaultMessage: "One Claude credential for the whole panel. Every action the assistant takes runs with the signed-in user's own permissions.", description: "Admin settings: subtitle of the AI assistant card; one Claude credential for the whole panel, and actions run with the signed-in user's own permissions" })}
+      subtitle={intl.formatMessage({ id: "web.routes.admin_settings.ai_subtitle", defaultMessage: "Configure Claude and ChatGPT for the panel. Users can also connect their own ChatGPT account under Settings → Integrations.", description: "Admin settings: overview of shared and personal assistant connections" })}
       footer={
         <>
           <SaveStatus pending={f.pending} error={f.error} saved={f.saved} />
@@ -1334,6 +1334,7 @@ function AISection({ initial }: { initial?: AICfg }) {
           </div>
         </div>
       )}
+      <CodexSettings draft={f.draft} update={f.update} stageSecret={f.stageSecret} />
       <div className="grid gap-4 sm:grid-cols-3">
         <AISelect label={intl.formatMessage({ id: "web.routes.admin_settings.default_model", defaultMessage: "Default model", description: "Admin settings: label of the default model dropdown of the AI assistant" })} value={f.draft.defaultModel} options={ASSISTANT_MODELS} onChange={(defaultModel) => f.update({ defaultModel })} />
         <AISelect label={intl.formatMessage({ id: "web.routes.admin_settings.default_effort", defaultMessage: "Default effort", description: "Admin settings: label of the default effort dropdown of the AI assistant" })} value={f.draft.defaultEffort} options={ASSISTANT_EFFORTS} onChange={(defaultEffort) => f.update({ defaultEffort })} />
@@ -1443,6 +1444,66 @@ function LinearSettings({ draft, update }: { draft: AICfg; update: (patch: Parti
       </div>
     );
   }
+}
+
+function CodexSettings({ draft, update, stageSecret }: { draft: AICfg; update: (patch: Partial<AICfg>) => void; stageSecret: (key: string, change: StagedSecret) => void }) {
+  const intl = useOptionalIntl();
+  const [editing, setEditing] = useState(false);
+  const [accessToken, setAccessToken] = useState("");
+
+  const closeForm = () => {
+    setAccessToken("");
+    setEditing(false);
+  };
+  const stageToken = () => {
+    const token = accessToken.trim();
+    stageSecret("ai:codex", { kind: "write", run: () => AssistantAdmin.putCodex(token) });
+    update({ codexSet: true });
+    closeForm();
+  };
+  const removeToken = () => {
+    stageSecret("ai:codex", { kind: "remove", run: () => AssistantAdmin.deleteCodex() });
+    update({ codexSet: false });
+  };
+
+  return (
+    <div className="space-y-3 rounded-xl border border-border p-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-sm">{intl.formatMessage({ id: "web.routes.admin_settings.codex_credential", defaultMessage: "ChatGPT subscription (Codex)", description: "Admin settings: label of the Codex access token row in the AI assistant card; the product name ChatGPT and the tool name Codex are usually left untranslated" })}</div>
+          <div className="text-xs text-muted">{intl.formatMessage({ id: "web.routes.admin_settings.codex_hint", defaultMessage: "Use a Codex access token from a ChatGPT Business or Enterprise workspace. Users without a personal connection use this workspace’s allowance.", description: "Admin settings: hint under the Codex access token row; the token comes from a workspace ChatGPT subscription, not a Platform API key" })}</div>
+        </div>
+        <span
+          className={cn(
+            "flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs",
+            draft.codexSet ? "bg-primary/15 text-primary" : "bg-muted/15 text-muted",
+          )}
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-current" />
+          {draft.codexSet ? intl.formatMessage({ id: "web.routes.admin_settings.configured", defaultMessage: "Configured", description: "Admin settings: badge on a mod registry whose API key is set" }) : intl.formatMessage({ id: "web.routes.admin_settings.not_configured", defaultMessage: "Not configured", description: "Admin settings: badge on a mod registry whose API key is not set" })}
+        </span>
+        {!editing && (
+          <Button variant="primary" size="sm" onPress={() => setEditing(true)}>
+            {draft.codexSet ? intl.formatMessage({ id: "web.routes.admin_settings.replace_verb", defaultMessage: "Replace", description: "Admin settings: verb on the button that replaces a stored API key" }) : intl.formatMessage({ id: "web.routes.admin_settings.set_access_token", defaultMessage: "Set access token", description: "Admin settings: button that opens the form to set the Codex access token for a ChatGPT subscription" })}
+          </Button>
+        )}
+        {!editing && draft.codexSet && (
+          <Button variant="danger" size="sm" onPress={removeToken}>{intl.formatMessage({ id: "web.routes.admin_settings.remove", defaultMessage: "Remove", description: "Admin settings: button that removes the API key entry of a module registry; keep it short" })}</Button>
+        )}
+      </div>
+      {editing && (
+        <div className="space-y-3 rounded-xl border border-border bg-surface/40 p-4">
+          <Field label={intl.formatMessage({ id: "web.routes.admin_settings.codex_access_token", defaultMessage: "Codex access token", description: "Admin settings: label of the field for the Codex access token of a ChatGPT subscription" })}>
+            <HeroInput type="password" autoFocus value={accessToken} onChange={(e) => setAccessToken(e.target.value)} spellCheck={false} />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onPress={closeForm}>{intl.formatMessage({ id: "web.routes.admin_settings.cancel", defaultMessage: "Cancel", description: "Admin settings: button that closes an add or set form without saving; keep it short" })}</Button>
+            <Button isDisabled={accessToken.trim() === ""} onPress={stageToken}>{intl.formatMessage({ id: "web.routes.admin_settings.use_this_token", defaultMessage: "Use this token", description: "Admin settings: button that saves the Claude subscription token entered in the form" })}</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function AISelect({

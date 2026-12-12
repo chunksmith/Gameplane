@@ -658,18 +658,34 @@ re-clones, pushes, pulls and deploys keep their approval except in
 `bypassPermissions`. Server memory and Linear text can therefore steer a run
 toward other targets the user may change, under the same approvals.
 
-## AI assistant server memory
+## Assistant credentials and project instructions
 
-In a server conversation the assistant loads `/CLAUDE.md` and
-`/claude/memory/MEMORY.md` from that server's data volume into its system
-prompt (feature 027) and follows `/CLAUDE.md` as the user's instructions.
-Anyone who can write the server's files, the game process and its plugins
-included, can change them and so steer the assistant. That gains no
-permissions: every tool call still runs with the signed-in user's session,
-RBAC and approvals, but with bypass permissions on it covers the deletes and
-wipes that user could run without asking. Claude Code's built-in auto memory
-is off, because its directory in the API pod would be shared by every user
-and server.
+Enable the assistant in **Admin settings → AI assistant**. For personal use,
+choose **Settings → Integrations → Sign in with ChatGPT** and complete device
+authorization. The Codex CLI stores the resulting credentials in
+`/data/codex/<user-id>/auth.json`. Protect the API volume and its backups.
+Disconnecting removes the local login. Stop active GPT chats first.
+
+An admin with `config:manage` can configure a workspace Codex access token
+in the assistant settings. The API stores it in the labelled
+`gameplane-ai-codex` Secret, separately from Claude credentials.
+GPT requests use the caller's personal connection first. Without one,
+the workspace token applies to every enabled user. Model availability and
+usage limits depend on the connected account. Changing providers sends
+recent conversation context, including tool results, to the selected provider.
+
+Codex runs with environment access disabled. Gameplane tools use the
+signed-in user's session, permission mode and approval gates. The API
+does not pass the Claude key or the panel session cookie to Codex.
+
+For Claude and GPT, the API reads `/AGENTS.md`, `/CLAUDE.md` and
+`/GEMINI.md` from the selected repository or server. Server conversations
+also load `/claude/memory/MEMORY.md`. The assistant receives project
+instructions when it reads other targets during a turn. Anyone who can
+edit those files can influence the model, including repository contributors,
+game processes and plugins. Review those files before enabling bypass
+permissions or running privileged tasks. The assistant may act on other
+resources the user can access.
 
 ## AI assistant runs across an API restart
 

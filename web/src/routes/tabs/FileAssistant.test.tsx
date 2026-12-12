@@ -26,7 +26,7 @@ function mockStatus(enabled = true) {
 }
 
 async function send(text: string) {
-  fireEvent.change(await screen.findByRole("textbox", { name: "Message Claude" }), { target: { value: text } });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Message the assistant" }), { target: { value: text } });
   await userEvent.click(screen.getByRole("button", { name: /Send/ }));
 }
 
@@ -53,7 +53,7 @@ describe("FileAssistant", () => {
       http.get("/ai/conversations/:id", () => HttpResponse.json({ conversation: conv(), messages: [], pending: [] })),
     );
     renderWithQuery(<FileAssistant scope={{}} file={file()} onClose={vi.fn()} />);
-    expect(await screen.findByText("Ask Claude to explain or change config.yml.")).toBeInTheDocument();
+    expect(await screen.findByText("Ask the assistant to explain or change config.yml.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Model/ })).toHaveTextContent("Opus 5.5");
     expect(screen.getByRole("button", { name: /Effort/ })).toHaveTextContent("Medium");
     await userEvent.click(screen.getByRole("button", { name: /Model/ }));

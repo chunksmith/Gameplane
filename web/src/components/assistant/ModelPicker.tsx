@@ -6,11 +6,15 @@ import { Assistant, ASSISTANT_PICKS, modelLabel, type AssistantPick } from "@/li
 import { useOptionalIntl } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 
-interface ModelPickerProps {
+interface PickerProps {
   value: AssistantPick;
   onChange: (pick: AssistantPick) => void;
   isDisabled?: boolean;
   className?: string;
+}
+
+interface ModelPickerProps extends PickerProps {
+  models?: string[];
 }
 
 const EFFORT_MESSAGES = defineMessages({
@@ -23,13 +27,17 @@ const EFFORT_MESSAGES = defineMessages({
 
 const isEffort = (key: unknown): key is keyof typeof EFFORT_MESSAGES => typeof key === "string" && key in EFFORT_MESSAGES;
 
-export function ModelPicker({ value, onChange, isDisabled, className }: ModelPickerProps) {
+export function ModelPicker({ value, onChange, models, isDisabled, className }: ModelPickerProps) {
   const intl = useOptionalIntl();
-  const label = intl.formatMessage({ id: "web.components.assistant.model_picker.label", defaultMessage: "Model", description: "Assistant model picker: accessible name of the dropdown above the message box that picks the Claude model; keep it short" });
+  const qc = useQueryClient();
+  const label = intl.formatMessage({ id: "web.components.assistant.model_picker.label", defaultMessage: "Model", description: "Assistant model picker: accessible name of the dropdown above the message box that picks the assistant model; keep it short" });
+  const picks = models ? ASSISTANT_PICKS.filter((pick) => models.includes(pick.model)) : ASSISTANT_PICKS;
   const current = ASSISTANT_PICKS.find((pick) => pick.model === value.model);
   const select = (key: unknown) => {
-    const pick = ASSISTANT_PICKS.find((option) => option.model === key);
-    if (pick) onChange({ model: pick.model, effort: value.effort });
+    const pick = picks.find((option) => option.model === key);
+    if (!pick) return;
+    onChange({ model: pick.model, effort: value.effort });
+    void Assistant.saveModel(pick.model).then(() => qc.invalidateQueries({ queryKey: ["ai", "status"] })).catch(() => undefined);
   };
   return (
     <Select aria-label={label} selectedKey={current?.model ?? null} isDisabled={isDisabled} onSelectionChange={select}>
@@ -40,7 +48,7 @@ export function ModelPicker({ value, onChange, isDisabled, className }: ModelPic
       </Select.Trigger>
       <Select.Popover className="rounded border border-border">
         <ListBox aria-label={label}>
-          {ASSISTANT_PICKS.map((pick) => (
+          {picks.map((pick) => (
             <ListBoxItem key={pick.model} id={pick.model} textValue={pick.label}>
               <span className="flex flex-col">
                 <span className="text-sm font-medium">{pick.label}</span>
@@ -54,7 +62,7 @@ export function ModelPicker({ value, onChange, isDisabled, className }: ModelPic
   );
 }
 
-export function EffortPicker({ value, onChange, isDisabled, className }: ModelPickerProps) {
+export function EffortPicker({ value, onChange, isDisabled, className }: PickerProps) {
   const intl = useOptionalIntl();
   const qc = useQueryClient();
   const label = intl.formatMessage({ id: "web.components.assistant.model_picker.effort_label", defaultMessage: "Effort", description: "Assistant effort picker: accessible name of the dropdown above the message box that picks how much effort Claude spends; the choice is saved for the user; keep it short" });

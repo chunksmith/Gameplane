@@ -252,9 +252,9 @@ export function AssistantPanel({ scope = {}, seed, onSeeded, conversation, embed
   const warmStatus = selected ? detail.data?.conversation.status : "idle";
   useEffect(() => {
     if (!ready || !warmStatus || warmStatus === "running" || warmStatus === "awaiting_approval") return;
-    const warmScope = { server: scope.server, namespace: scope.namespace, cluster: scope.cluster };
+    const warmScope = { server: scope.server, repository: scope.repository, namespace: scope.namespace, cluster: scope.cluster };
     void Assistant.warm(selected, warmScope, pickedMode, pickedModel).catch(() => undefined);
-  }, [ready, selected, warmStatus, scope.server, scope.namespace, scope.cluster, pickedMode, pickedModel]);
+  }, [ready, selected, warmStatus, scope.server, scope.repository, scope.namespace, scope.cluster, pickedMode, pickedModel]);
   const decide = useMutation({ mutationFn: (approve: boolean) => Assistant.decide(selected ?? "", approve), onSuccess: started });
   const stop = useMutation({ mutationFn: () => Assistant.cancel(selected ?? ""), onSuccess: refresh });
   const queue = useMessageQueue(warmStatus === "running" || warmStatus === "awaiting_approval", (text) => submit.mutate({ text }), () => stop.mutate());
@@ -266,7 +266,7 @@ export function AssistantPanel({ scope = {}, seed, onSeeded, conversation, embed
     return <EmptyState icon={<Sparkles />} title={intl.formatMessage({ id: "web.components.assistant.assistant_panel.the_ai_assistant_is_turned_off", defaultMessage: "The AI assistant is turned off", description: "Assistant panel: title of the empty state shown when an admin has turned the AI assistant off" })} hint={intl.formatMessage({ id: "web.components.assistant.assistant_panel.an_admin_can_turn_it_on_under_admin", defaultMessage: "An admin can turn it on under Admin settings → AI assistant.", description: "Assistant panel: hint under the title when the AI assistant is turned off, telling the user who can enable it and where" })} />;
   }
   if (!status.data.configured) {
-    return <EmptyState icon={<Sparkles />} title={intl.formatMessage({ id: "web.components.assistant.assistant_panel.no_claude_api_key_yet", defaultMessage: "No Claude API key yet", description: "Assistant panel: title of the empty state shown when no Claude API key is configured yet" })} hint={intl.formatMessage({ id: "web.components.assistant.assistant_panel.an_admin_needs_to_add_a_claude_api_key", defaultMessage: "An admin needs to add a Claude API key under Admin settings → AI assistant.", description: "Assistant panel: hint under the title when no Claude API key is configured, telling the user an admin must add one and where" })} />;
+    return <EmptyState icon={<Sparkles />} title={intl.formatMessage({ id: "web.components.assistant.assistant_panel.no_credential_yet", defaultMessage: "No assistant credential yet", description: "Assistant panel: title of the empty state shown when no Claude or ChatGPT credential is configured yet" })} hint={intl.formatMessage({ id: "web.components.assistant.assistant_panel.an_admin_needs_to_add_a_credential", defaultMessage: "Sign in with ChatGPT under Settings → Integrations or ask an admin to configure the assistant.", description: "Assistant panel: hint under the title when no credential is configured, telling the user an admin must add a Claude API key or a Codex token and where" })} />;
   }
 
   const conv = selected ? detail.data?.conversation : undefined;
@@ -507,7 +507,7 @@ export function AssistantPanel({ scope = {}, seed, onSeeded, conversation, embed
                 </ListBox>
               </Select.Popover>
             </Select>
-            <ModelPicker value={model} onChange={setPickedModel} isDisabled={!own} className={chipClass} />
+            <ModelPicker value={model} onChange={setPickedModel} models={status.data.models} isDisabled={!own} className={chipClass} />
             <EffortPicker value={model} onChange={setPickedModel} isDisabled={!own} className={chipClass} />
           </div>
           <div className="rounded-2xl border border-border bg-surface p-2 transition-colors focus-within:border-accent/50">
@@ -522,7 +522,7 @@ export function AssistantPanel({ scope = {}, seed, onSeeded, conversation, embed
               disabled={!own}
               placeholder={own
                 ? scope.repository
-                  ? intl.formatMessage({ id: "web.repositories.assistant.placeholder", defaultMessage: "Ask Claude about this repository…", description: "Repository assistant: placeholder of the message box when the assistant is scoped to one repository" })
+                  ? intl.formatMessage({ id: "web.repositories.assistant.placeholder", defaultMessage: "Ask the assistant about this repository…", description: "Repository assistant: placeholder of the message box when the assistant is scoped to one repository" })
                   : scope.server
                   ? intl.formatMessage({ id: "web.components.assistant.assistant_panel.placeholder_server_example", defaultMessage: "e.g. \"Set max-players to 50 in server.properties\"", description: "Assistant panel: example prompt shown as the placeholder of the message box when the assistant is scoped to one server; keep the example command as it is" })
                   : intl.formatMessage({ id: "web.components.assistant.assistant_panel.placeholder_lobby_example", defaultMessage: "e.g. \"On lobby, change the MOTD\"", description: "Assistant panel: example prompt shown as the placeholder of the message box when the assistant covers all servers; keep the example as it is" })

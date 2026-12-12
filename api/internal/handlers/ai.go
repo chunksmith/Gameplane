@@ -31,6 +31,7 @@ import (
 	"github.com/GameplanePanel/gameplane/api/internal/db"
 	"github.com/GameplanePanel/gameplane/api/internal/httperr"
 	"github.com/GameplanePanel/gameplane/api/internal/kube"
+	"github.com/GameplanePanel/gameplane/api/internal/messages"
 	"github.com/GameplanePanel/gameplane/api/internal/rbac"
 	"github.com/GameplanePanel/gameplane/api/internal/scope"
 )
@@ -63,6 +64,7 @@ const (
 
 var (
 	aiModels     = []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"}
+	aiGPTModels  = []string{"gpt-6.3-astra", "gpt-6.2-sol"}
 	aiEfforts    = []string{"low", "medium", "high", "xhigh", "max"}
 	aiModes      = []string{aiModeDefault, aiModeAuto, aiModeBypass, aiModePlan}
 	aiImageTypes = []string{"image/jpeg", "image/png", "image/gif", "image/webp"}
@@ -76,6 +78,7 @@ type aiSettings struct {
 	DefaultMode     string    `json:"defaultMode"`
 	APIKeySet       bool      `json:"apiKeySet"`
 	SubscriptionSet bool      `json:"subscriptionSet,omitempty"`
+	CodexSet        bool      `json:"codexSet,omitempty"`
 	LinearEnabled   bool      `json:"linearEnabled,omitempty"`
 	LinearComment   bool      `json:"linearComment,omitempty"`
 	LinearWrite     bool      `json:"linearWrite,omitempty"`
@@ -88,6 +91,7 @@ type aiSkill struct {
 }
 
 type aiConversation struct {
+	instructions *sync.Map
 	ID           string `json:"id"`
 	UserID       int64  `json:"userId"`
 	Username     string `json:"username"`
@@ -125,6 +129,7 @@ type aiHandler struct {
 	linearKeys AILinearKeys
 	dialLinear func(context.Context, string) (*mcp.ClientSession, error)
 	auditor    *audit.Auditor
+	codex      codexState
 	send       func(context.Context, string, anthropic.BetaMessageNewParams, func(string)) (*anthropic.BetaMessage, error)
 	spawn      func(context.Context, []string, ...string) (io.WriteCloser, io.ReadCloser, func() error, error)
 	idle       time.Duration
@@ -142,8 +147,8 @@ type aiHandler struct {
 }
 
 // MountAI wires the AI assistant routes; its tool calls replay through router with the caller's own session.
-func MountAI(ctx context.Context, r chi.Router, store *db.Store, sessions *auth.SessionStore, router http.Handler, key func(context.Context) (string, bool), linearKeys AILinearKeys, auditor *audit.Auditor) (resume, interrupt func(context.Context)) {
-	h := &aiHandler{store: store, sessions: sessions, router: router, key: key, linearKeys: linearKeys, dialLinear: dialLinear, send: sendClaude, spawn: spawnClaude, auditor: auditor}
+func MountAI(ctx context.Context, r chi.Router, store *db.Store, sessions *auth.SessionStore, router http.Handler, k *kube.Client, controlNS string, auditor *audit.Auditor) (resume, interrupt func(context.Context)) {
+	h := &aiHandler{store: store, sessions: sessions, router: router, key: AIKeyReader(k, controlNS), linearKeys: NewAILinearKeys(k, controlNS), codex: codexState{secrets: k.Secrets(controlNS)}, dialLinear: dialLinear, send: sendClaude, spawn: spawnClaude, auditor: auditor}
 	h.mount(ctx, r)
 	return h.resume, h.interrupt
 }
@@ -182,6 +187,7 @@ func MountAISecret(r chi.Router, k *kube.Client, controlNS string) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	mountCodexSecret(r, k, controlNS)
 }
 
 // AIKeyReader returns a lookup of the assistant's Claude credential in its labelled Secret: the subscription token (true) when one is set, otherwise the API key; the lookup yields "" when neither is set.
@@ -203,12 +209,13 @@ func AIKeyReader(k *kube.Client, controlNS string) func(context.Context) (string
 }
 
 func (h *aiHandler) mount(ctx context.Context, r chi.Router) {
-	if _, err := h.store.DB.ExecContext(ctx, `UPDATE ai_conversations SET status = ?, error = ? WHERE status = ? OR (status = ? AND session_id <> '')`,
+	if _, err := h.store.DB.ExecContext(ctx, `UPDATE ai_conversations SET status = ?, error = ? WHERE status = ? OR (status = ? AND (session_id <> '' OR model LIKE 'gpt-%'))`,
 		aiFailed, aiInterruptedText, aiRunning, aiAwaiting); err != nil {
 		slog.Warn("reset interrupted ai runs", "err", err)
 	}
 	r.Get("/ai/status", h.status)
 	r.Put("/ai/effort", h.putEffort)
+	r.Put("/ai/model", h.putModel)
 	r.Get("/ai/linear", h.myLinear)
 	r.Put("/ai/linear/key", h.putLinearKey)
 	r.Delete("/ai/linear/key", h.deleteLinearKey)
@@ -229,6 +236,7 @@ func (h *aiHandler) mount(ctx context.Context, r chi.Router) {
 	r.Post("/ai/conversations/{id}/approval", h.approval)
 	r.Post("/ai/conversations/{id}/answer", h.answerQuestion)
 	r.Post("/ai/conversations/{id}/cancel", h.cancel)
+	h.mountChatGPT(r)
 }
 
 func validateAI(body []byte) (json.RawMessage, error) {
@@ -286,9 +294,20 @@ func (s aiSettings) withDefaults() aiSettings {
 	return s
 }
 
+func aiIsGPT(model string) bool {
+	return slices.Contains(aiGPTModels, model)
+}
+
+func aiCheckModelName(model string) error {
+	if !slices.Contains(aiModels, model) && !aiIsGPT(model) {
+		return fmt.Errorf("model must be one of %s", strings.Join(slices.Concat(aiModels, aiGPTModels), ", "))
+	}
+	return nil
+}
+
 func aiCheckModel(model, effort string) error {
-	if !slices.Contains(aiModels, model) {
-		return fmt.Errorf("model must be one of %s", strings.Join(aiModels, ", "))
+	if err := aiCheckModelName(model); err != nil {
+		return err
 	}
 	if !slices.Contains(aiEfforts, effort) {
 		return fmt.Errorf("effort must be one of %s", strings.Join(aiEfforts, ", "))
@@ -299,6 +318,25 @@ func aiCheckModel(model, effort string) error {
 func aiCheckMode(mode string) error {
 	if !slices.Contains(aiModes, mode) {
 		return fmt.Errorf("mode must be one of %s", strings.Join(aiModes, ", "))
+	}
+	return nil
+}
+
+func aiCheckScope(server, namespace, repository string) error {
+	switch {
+	case server != "" && repository != "":
+		return errors.New("a conversation is tied to a server or a repository, not both")
+	case server != "" && (!dnsLabelRE.MatchString(server) || namespace == ""):
+		return errors.New("server must be a DNS label and namespace is required")
+	case repository != "" && (!dnsLabelRE.MatchString(repository) || namespace == ""):
+		return errors.New("repository must be a DNS label and namespace is required")
+	}
+	return nil
+}
+
+func aiCheckPDF(model string, attachments []aiAttachment) error {
+	if aiIsGPT(model) && slices.ContainsFunc(attachments, func(attachment aiAttachment) bool { return attachment.MediaType == "application/pdf" }) {
+		return errors.New("PDF attachments are not supported by ChatGPT models")
 	}
 	return nil
 }
@@ -386,24 +424,81 @@ func (h *aiHandler) settings(ctx context.Context) aiSettings {
 	if raw, ok, err := h.store.ConfigValue(ctx, aiConfigSection); err == nil && ok {
 		_ = json.Unmarshal([]byte(raw), &s)
 	}
-	s = s.withDefaults()
-	if u := auth.UserFromContext(ctx); u != nil {
-		effort, _ := h.userEffort(ctx, u.ID)
-		s.DefaultEffort = cmp.Or(effort, s.DefaultEffort)
-	}
-	return s
+	return s.withDefaults()
 }
 
-func (h *aiHandler) userEffort(ctx context.Context, userID int64) (string, error) {
-	var effort sql.NullString
-	err := h.store.DB.QueryRowContext(ctx, `SELECT assistant_effort FROM user_preferences WHERE user_id = ?`, userID).Scan(&effort)
+func (h *aiHandler) userAssistant(ctx context.Context, userID int64) (string, string, error) {
+	var model, effort sql.NullString
+	err := h.store.DB.QueryRowContext(ctx, `SELECT assistant_model, assistant_effort FROM user_preferences WHERE user_id = ?`, userID).Scan(&model, &effort)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+		return "", "", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("get assistant effort: %w", err)
+		return "", "", fmt.Errorf("get assistant preferences: %w", err)
 	}
-	return effort.String, nil
+	return model.String, effort.String, nil
+}
+
+type aiAccess struct {
+	aiSettings
+	models       []string
+	claudeKey    string
+	subscription bool
+	codexToken   string
+	personal     bool
+}
+
+func (h *aiHandler) access(ctx context.Context) aiAccess {
+	user := auth.UserFromContext(ctx).ID
+	a := aiAccess{aiSettings: h.settings(ctx), models: []string{}}
+	a.claudeKey, a.subscription = h.key(ctx)
+	a.codexToken, a.personal = h.codexCredential(ctx, user)
+	if a.claudeKey != "" {
+		a.models = append(a.models, aiModels...)
+	}
+	if a.personal || a.codexToken != "" {
+		a.models = append(a.models, aiGPTModels...)
+	}
+	model, effort, _ := h.userAssistant(ctx, user)
+	if len(a.models) > 0 && !slices.Contains(a.models, a.DefaultModel) {
+		a.DefaultModel = a.models[0]
+	}
+	a.DefaultModel = cmp.Or(model, a.DefaultModel)
+	a.DefaultEffort = cmp.Or(effort, a.DefaultEffort)
+	return a
+}
+
+func (h *aiHandler) setUserModel(ctx context.Context, userID int64, model string) error {
+	d := db.DefaultUserPreferences()
+	_, err := h.store.DB.ExecContext(ctx,
+		`INSERT INTO user_preferences
+		    (user_id, theme_type, preset_id, appearance_mode, custom_css_enabled, assistant_model, updated_at)
+		 VALUES (?, ?, ?, ?, 0, ?, ?)
+		 ON CONFLICT (user_id) DO UPDATE SET assistant_model = excluded.assistant_model`,
+		userID, d.ThemeType, d.PresetID, d.AppearanceMode, model, d.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("set assistant model: %w", err)
+	}
+	return nil
+}
+
+func (h *aiHandler) putModel(w http.ResponseWriter, req *http.Request) {
+	var body struct {
+		Model string `json:"model"`
+	}
+	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+		httperr.WriteMessage(w, req, messages.New("server.common.invalid_json", nil))
+		return
+	}
+	if err := aiCheckModelName(body.Model); err != nil {
+		httperr.WriteMessage(w, req, messages.New("server.ai.invalid_model", nil))
+		return
+	}
+	if err := h.setUserModel(req.Context(), auth.UserFromContext(req.Context()).ID, body.Model); err != nil {
+		httperr.Write(w, req, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *aiHandler) setUserEffort(ctx context.Context, userID int64, effort string) error {
@@ -439,35 +534,41 @@ func (h *aiHandler) putEffort(w http.ResponseWriter, req *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *aiHandler) ready(w http.ResponseWriter, req *http.Request) (aiSettings, string, bool, bool) {
-	s := h.settings(req.Context())
-	if !s.Enabled {
+func (a aiAccess) ready(w http.ResponseWriter, model string) (string, bool, bool) {
+	if !a.Enabled {
 		http.Error(w, "the AI assistant is disabled", http.StatusForbidden)
-		return s, "", false, false
+		return "", false, false
 	}
-	key, sub := h.key(req.Context())
-	if key == "" {
-		http.Error(w, "the AI assistant has no API key configured", http.StatusServiceUnavailable)
-		return s, "", false, false
+	if aiIsGPT(model) {
+		if a.codexToken == "" && !a.personal {
+			http.Error(w, "the ChatGPT model has no connected account", http.StatusServiceUnavailable)
+			return "", false, false
+		}
+		return a.codexToken, true, true
 	}
-	return s, key, sub, true
+	if a.claudeKey == "" {
+		http.Error(w, "the assistant has no Claude credential configured", http.StatusServiceUnavailable)
+		return "", false, false
+	}
+	return a.claudeKey, a.subscription, true
 }
 
 func (h *aiHandler) status(w http.ResponseWriter, req *http.Request) {
-	key, _ := h.key(req.Context())
-	s := h.settings(req.Context())
+	s := h.access(req.Context())
 	skills := make([]string, 0, len(s.Skills))
 	for _, skill := range s.Skills {
 		skills = append(skills, skill.Name)
 	}
 	writeJSON(w, map[string]any{
-		"skills":        skills,
-		"enabled":       s.Enabled,
-		"configured":    key != "",
-		"defaultModel":  s.DefaultModel,
-		"defaultEffort": s.DefaultEffort,
-		"defaultMode":   s.DefaultMode,
-		"linear":        s.LinearEnabled && h.linearKeys.get(req.Context(), auth.UserFromContext(req.Context()).ID) != "",
+		"skills":           skills,
+		"models":           s.models,
+		"chatgptConnected": s.personal,
+		"enabled":          s.Enabled,
+		"configured":       len(s.models) > 0,
+		"defaultModel":     s.DefaultModel,
+		"defaultEffort":    s.DefaultEffort,
+		"defaultMode":      s.DefaultMode,
+		"linear":           s.LinearEnabled && h.linearKeys.get(req.Context(), auth.UserFromContext(req.Context()).ID) != "",
 	})
 }
 
@@ -524,10 +625,7 @@ func (h *aiHandler) create(w http.ResponseWriter, req *http.Request) {
 }
 
 func (h *aiHandler) prepare(w http.ResponseWriter, req *http.Request, body aiNewConversation) (aiStart, bool) {
-	s, key, sub, ok := h.ready(w, req)
-	if !ok {
-		return aiStart{}, false
-	}
+	s := h.access(req.Context())
 	prompt := strings.TrimSpace(body.Prompt)
 	model, effort := cmp.Or(body.Model, s.DefaultModel), cmp.Or(body.Effort, s.DefaultEffort)
 	mode := cmp.Or(body.Mode, s.DefaultMode)
@@ -536,17 +634,12 @@ func (h *aiHandler) prepare(w http.ResponseWriter, req *http.Request, body aiNew
 	if repository != "" {
 		namespace, cluster = body.Namespace, scope.DefaultCluster
 	}
-	content, err := aiContent(prompt, body.Attachments)
-	err = cmp.Or(aiCheckPrompt(prompt), aiCheckModel(model, effort), aiCheckMode(mode), err)
-	switch {
-	case err != nil:
-	case server != "" && repository != "":
-		err = errors.New("a conversation is tied to a server or a repository, not both")
-	case server != "" && (!dnsLabelRE.MatchString(server) || namespace == ""):
-		err = errors.New("server must be a DNS label and namespace is required")
-	case repository != "" && (!dnsLabelRE.MatchString(repository) || namespace == ""):
-		err = errors.New("repository must be a DNS label and namespace is required")
+	key, sub, ok := s.ready(w, model)
+	if !ok {
+		return aiStart{}, false
 	}
+	content, err := aiContent(prompt, body.Attachments)
+	err = cmp.Or(aiCheckPrompt(prompt), aiCheckModel(model, effort), aiCheckMode(mode), err, aiCheckPDF(model, body.Attachments), aiCheckScope(server, namespace, repository))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return aiStart{}, false
@@ -591,46 +684,52 @@ func (h *aiHandler) launch(w http.ResponseWriter, req *http.Request, start aiSta
 		httperr.Write(w, req, err)
 		return false
 	}
-	h.adopt(aiNewChat(conv.UserID), conv.ID)
+	if !aiIsGPT(conv.Model) {
+		h.adopt(aiNewChat(conv.UserID), conv.ID)
+	}
 	h.begin(context.WithoutCancel(req.Context()), conv, start.creds, start.key, start.sub, runID, start.content)
 	return true
 }
 
 func (h *aiHandler) warm(w http.ResponseWriter, req *http.Request) {
 	var body struct {
-		Server    string `json:"server"`
-		Namespace string `json:"namespace"`
-		Cluster   string `json:"cluster"`
-		Model     string `json:"model"`
-		Effort    string `json:"effort"`
-		Mode      string `json:"mode"`
+		Server     string `json:"server"`
+		Namespace  string `json:"namespace"`
+		Cluster    string `json:"cluster"`
+		Repository string `json:"repository"`
+		Model      string `json:"model"`
+		Effort     string `json:"effort"`
+		Mode       string `json:"mode"`
 	}
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 		http.Error(w, "invalid json", http.StatusBadRequest)
 		return
 	}
-	s, key, sub, ok := h.ready(w, req)
-	if !ok {
-		return
-	}
+	s := h.access(req.Context())
 	u := auth.UserFromContext(req.Context())
 	conv := aiConversation{ID: aiNewChat(u.ID), UserID: u.ID, Model: s.DefaultModel, Effort: s.DefaultEffort, Mode: s.DefaultMode}
 	conv.Server, conv.Namespace, conv.Cluster = aiScope(body.Server, body.Namespace, body.Cluster)
+	conv.Repository = body.Repository
+	if conv.Repository != "" {
+		conv.Namespace, conv.Cluster = body.Namespace, scope.DefaultCluster
+	}
 	if chi.URLParam(req, "id") != "" {
+		var ok bool
 		if conv, ok = h.load(w, req, true); !ok {
 			return
 		}
 	}
 	conv.Model, conv.Effort, conv.Mode = cmp.Or(body.Model, conv.Model), cmp.Or(body.Effort, conv.Effort), cmp.Or(body.Mode, conv.Mode)
-	err := cmp.Or(aiCheckModel(conv.Model, conv.Effort), aiCheckMode(conv.Mode))
-	if err == nil && conv.Server != "" && (!dnsLabelRE.MatchString(conv.Server) || conv.Namespace == "") {
-		err = errors.New("server must be a DNS label and namespace is required")
-	}
+	err := cmp.Or(aiCheckModel(conv.Model, conv.Effort), aiCheckMode(conv.Mode), aiCheckScope(conv.Server, conv.Namespace, conv.Repository))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if sub && conv.Status != aiRunning && conv.Status != aiAwaiting {
+	key, sub, ok := s.ready(w, conv.Model)
+	if !ok {
+		return
+	}
+	if sub && !aiIsGPT(conv.Model) && conv.Status != aiRunning && conv.Status != aiAwaiting {
 		go h.warmCLI(context.WithoutCancel(req.Context()), conv, aiCredentials(req), key)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -675,14 +774,16 @@ func (h *aiHandler) post(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	prompt := strings.TrimSpace(body.Prompt)
+	previousModel := conv.Model
 	conv.Mode = cmp.Or(body.Mode, conv.Mode)
 	conv.Model, conv.Effort = cmp.Or(body.Model, conv.Model), cmp.Or(body.Effort, conv.Effort)
 	content, err := aiContent(prompt, body.Attachments)
-	if err := cmp.Or(aiCheckPrompt(prompt), aiCheckModel(conv.Model, conv.Effort), aiCheckMode(conv.Mode), err); err != nil {
+	if err := cmp.Or(aiCheckPrompt(prompt), aiCheckModel(conv.Model, conv.Effort), aiCheckMode(conv.Mode), err, aiCheckPDF(conv.Model, body.Attachments)); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	s, key, sub, ok := h.ready(w, req)
+	s := h.access(req.Context())
+	key, sub, ok := s.ready(w, conv.Model)
 	if !ok {
 		return
 	}
@@ -691,7 +792,11 @@ func (h *aiHandler) post(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := h.store.DB.ExecContext(req.Context(), `UPDATE ai_conversations SET permission_mode = ?, model = ?, effort = ? WHERE id = ?`, conv.Mode, conv.Model, conv.Effort, conv.ID); err != nil {
+	switched := aiIsGPT(conv.Model) != aiIsGPT(previousModel)
+	if switched {
+		conv.SessionID = ""
+	}
+	if _, err := h.store.DB.ExecContext(req.Context(), `UPDATE ai_conversations SET permission_mode = ?, model = ?, effort = ?, session_id = CASE WHEN ? THEN '' ELSE session_id END WHERE id = ?`, conv.Mode, conv.Model, conv.Effort, switched, conv.ID); err != nil {
 		h.settle(req.Context(), conv.ID, runID, aiFailed, "Could not save the permission mode.")
 		httperr.Write(w, req, err)
 		return
@@ -713,6 +818,11 @@ func (h *aiHandler) post(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	conv.Status, conv.Error = aiRunning, ""
+	if switched && sub && !aiIsGPT(conv.Model) {
+		if history := aiPriorTurns(msgs); history != "" {
+			content = append([]anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock(history)}, content...)
+		}
+	}
 	h.begin(context.WithoutCancel(req.Context()), conv, aiCredentials(req), key, sub, runID, content)
 	writeJSON(w, conv)
 }
@@ -729,7 +839,7 @@ func (h *aiHandler) approval(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "invalid json", http.StatusBadRequest)
 		return
 	}
-	_, key, sub, ok := h.ready(w, req)
+	key, sub, ok := h.access(req.Context()).ready(w, conv.Model)
 	if !ok {
 		return
 	}

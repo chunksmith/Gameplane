@@ -35,25 +35,25 @@ const FENCE = /```[^\n]*\n([\s\S]*?)```/g;
 const pickerClass = "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px]";
 
 const MESSAGES = defineMessages({
-  panel: { id: "web.routes.tabs.file_assistant.panel", defaultMessage: "Claude chat", description: "Files tab: accessible label of the Claude chat panel shown beside the file editor; not shown as text" },
-  close: { id: "web.routes.tabs.file_assistant.close", defaultMessage: "Close chat", description: "Files tab: icon-only button that closes the Claude chat panel beside the file editor; read by screen readers; keep it short" },
-  unavailable: { id: "web.routes.tabs.file_assistant.unavailable", defaultMessage: "The AI assistant is not set up. An admin can turn it on under Admin settings → AI assistant.", description: "Files tab: text in the Claude chat panel when the AI assistant is turned off or has no API key" },
-  working: { id: "web.routes.tabs.file_assistant.working", defaultMessage: "Working…", description: "Files tab: status in the Claude chat panel while Claude is working on a reply" },
-  placeholder: { id: "web.routes.tabs.file_assistant.placeholder", defaultMessage: "Ask Claude about this file…", description: "Files tab: placeholder of the message box in the Claude chat panel beside the file editor" },
-  placeholder_folder: { id: "web.routes.tabs.file_assistant.placeholder_folder", defaultMessage: "Ask Claude… type @ to add a file or folder", description: "Files tab: placeholder of the message box in the Claude chat panel opened from a folder, with no file as context; typing @ picks a file or folder to add" },
-  empty_folder: { id: "web.routes.tabs.file_assistant.empty_folder", defaultMessage: "Ask Claude anything about this server. Type @ to add a file or folder as context.", description: "Files tab: hint in the empty Claude chat panel opened from a folder, with no file as context" },
-  message: { id: "web.routes.tabs.file_assistant.message", defaultMessage: "Message Claude", description: "Files tab: accessible name of the message box in the Claude chat panel; keep it short" },
-  mode: { id: "web.routes.tabs.file_assistant.mode", defaultMessage: "Permission mode", description: "Files tab: accessible name of the dropdown in the Claude chat panel that picks how Claude may change files; keep it short" },
-  send: { id: "web.routes.tabs.file_assistant.send", defaultMessage: "Send", description: "Files tab: button in the Claude chat panel that sends the typed message; keep it short" },
-  stop: { id: "web.routes.tabs.file_assistant.stop", defaultMessage: "Stop", description: "Files tab: icon-only button in the Claude chat panel that stops the running reply; keep it short" },
+  panel: { id: "web.routes.tabs.file_assistant.panel", defaultMessage: "Assistant chat", description: "Files tab: accessible label of the Assistant chat panel shown beside the file editor; not shown as text" },
+  close: { id: "web.routes.tabs.file_assistant.close", defaultMessage: "Close chat", description: "Files tab: icon-only button that closes the Assistant chat panel beside the file editor; read by screen readers; keep it short" },
+  unavailable: { id: "web.routes.tabs.file_assistant.unavailable", defaultMessage: "The AI assistant is not set up. Sign in with ChatGPT under Settings → Integrations or ask an admin for help.", description: "Files tab: text in the Assistant chat panel when the AI assistant is turned off or has no credential" },
+  working: { id: "web.routes.tabs.file_assistant.working", defaultMessage: "Working…", description: "Files tab: status in the Assistant chat panel while Claude is working on a reply" },
+  placeholder: { id: "web.routes.tabs.file_assistant.placeholder", defaultMessage: "Ask the assistant about this file…", description: "Files tab: placeholder of the message box in the Assistant chat panel beside the file editor" },
+  placeholder_folder: { id: "web.routes.tabs.file_assistant.placeholder_folder", defaultMessage: "Ask the assistant… type @ to add a file or folder", description: "Files tab: placeholder of the message box in the Assistant chat panel opened from a folder, with no file as context; typing @ picks a file or folder to add" },
+  empty_folder: { id: "web.routes.tabs.file_assistant.empty_folder", defaultMessage: "Ask the assistant anything about this server. Type @ to add a file or folder as context.", description: "Files tab: hint in the empty Assistant chat panel opened from a folder, with no file as context" },
+  message: { id: "web.routes.tabs.file_assistant.message", defaultMessage: "Message the assistant", description: "Files tab: accessible name of the message box in the Assistant chat panel; keep it short" },
+  mode: { id: "web.routes.tabs.file_assistant.mode", defaultMessage: "Permission mode", description: "Files tab: accessible name of the dropdown in the Assistant chat panel that picks how Claude may change files; keep it short" },
+  send: { id: "web.routes.tabs.file_assistant.send", defaultMessage: "Send", description: "Files tab: button in the Assistant chat panel that sends the typed message; keep it short" },
+  stop: { id: "web.routes.tabs.file_assistant.stop", defaultMessage: "Stop", description: "Files tab: icon-only button in the Assistant chat panel that stops the running reply; keep it short" },
   apply: { id: "web.routes.tabs.file_assistant.apply", defaultMessage: "Apply to editor", description: "Files tab: button under Claude's suggested change that puts it into the file editor; keep it short" },
   discard: { id: "web.routes.tabs.file_assistant.discard", defaultMessage: "Discard", description: "Files tab: button under Claude's suggested change that hides it without changing the file; keep it short" },
-  approve: { id: "web.routes.tabs.file_assistant.approve", defaultMessage: "Approve", description: "Files tab: button in the Claude chat panel that approves the waiting actions; keep it short" },
-  decline: { id: "web.routes.tabs.file_assistant.decline", defaultMessage: "Decline", description: "Files tab: button in the Claude chat panel that rejects the waiting actions; keep it short" },
-  chats: { id: "web.routes.tabs.file_assistant.chats", defaultMessage: "Claude chats", description: "Files tab: accessible label of the row of tabs above the Claude chat panel, one tab per chat; not shown as text" },
-  new_chat: { id: "web.routes.tabs.file_assistant.new_chat", defaultMessage: "New chat", description: "Files tab: title of a Claude chat tab before its first message, and accessible label of the + button that opens a new chat tab; keep it short" },
-  history: { id: "web.routes.tabs.file_assistant.history", defaultMessage: "Recent chats", description: "Files tab: accessible label of the clock button above the Claude chat panel and heading of the list of this server's earlier chats it opens; keep it short" },
-  history_empty: { id: "web.routes.tabs.file_assistant.history_empty", defaultMessage: "No chats yet", description: "Files tab: text in the recent chats list above the Claude chat panel when this server has no earlier chats" },
+  approve: { id: "web.routes.tabs.file_assistant.approve", defaultMessage: "Approve", description: "Files tab: button in the Assistant chat panel that approves the waiting actions; keep it short" },
+  decline: { id: "web.routes.tabs.file_assistant.decline", defaultMessage: "Decline", description: "Files tab: button in the Assistant chat panel that rejects the waiting actions; keep it short" },
+  chats: { id: "web.routes.tabs.file_assistant.chats", defaultMessage: "Assistant chats", description: "Files tab: accessible label of the row of tabs above the Assistant chat panel, one tab per chat; not shown as text" },
+  new_chat: { id: "web.routes.tabs.file_assistant.new_chat", defaultMessage: "New chat", description: "Files tab: title of a Assistant chat tab before its first message, and accessible label of the + button that opens a new chat tab; keep it short" },
+  history: { id: "web.routes.tabs.file_assistant.history", defaultMessage: "Recent chats", description: "Files tab: accessible label of the clock button above the Assistant chat panel and heading of the list of this server's earlier chats it opens; keep it short" },
+  history_empty: { id: "web.routes.tabs.file_assistant.history_empty", defaultMessage: "No chats yet", description: "Files tab: text in the recent chats list above the Assistant chat panel when this server has no earlier chats" },
   history_open: { id: "web.routes.tabs.file_assistant.history_open", defaultMessage: "Open", description: "Files tab: small badge in the recent chats list on a chat that is already open in a tab; keep it short" },
 });
 
@@ -195,7 +195,7 @@ function ChatTabButton({ id, active, onSelect, onClose }: { id: string | null; a
       </button>
       <button
         type="button"
-        aria-label={intl.formatMessage({ id: "web.routes.tabs.file_assistant.close_chat_tab", defaultMessage: "Close {title}", description: "Files tab: accessible label of the x button on a Claude chat tab that closes that chat; {title} is the chat title; not shown as text" }, { title })}
+        aria-label={intl.formatMessage({ id: "web.routes.tabs.file_assistant.close_chat_tab", defaultMessage: "Close {title}", description: "Files tab: accessible label of the x button on a Assistant chat tab that closes that chat; {title} is the chat title; not shown as text" }, { title })}
         onClick={onClose}
         className="rounded p-0.5 text-muted hover:bg-foreground/10 hover:text-foreground"
       >
@@ -282,7 +282,7 @@ function ChatPanel({ id, onStarted, scope, file }: { id: string | null; onStarte
       <ol className="flex-1 space-y-4 overflow-y-auto bg-background p-4 scrollbar-thin">
         {status.isLoading && <li><Loader2 className="h-4 w-4 animate-spin text-muted" /></li>}
         {!status.isLoading && !ready && <li className="text-sm text-muted">{intl.formatMessage(MESSAGES.unavailable)}</li>}
-        {ready && !id && <li className="text-sm text-muted">{file ? intl.formatMessage({ id: "web.routes.tabs.file_assistant.empty", defaultMessage: "Ask Claude to explain or change {file}.", description: "Files tab: hint in the empty Claude chat panel beside the file editor; {file} is the file name" }, { file: fileName }) : intl.formatMessage(MESSAGES.empty_folder)}</li>}
+        {ready && !id && <li className="text-sm text-muted">{file ? intl.formatMessage({ id: "web.routes.tabs.file_assistant.empty", defaultMessage: "Ask the assistant to explain or change {file}.", description: "Files tab: hint in the empty Assistant chat panel beside the file editor; {file} is the file name" }, { file: fileName }) : intl.formatMessage(MESSAGES.empty_folder)}</li>}
         {detail.data?.messages.map((message, index) => (
           <ChatMessage
             key={index}
@@ -304,7 +304,7 @@ function ChatPanel({ id, onStarted, scope, file }: { id: string | null; onStarte
 
       {conv?.status === "awaiting_approval" && (
         <div role="alert" className="flex flex-wrap items-center gap-2 border-t border-border bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground">
-          <span className="min-w-0 flex-1">{intl.formatMessage({ id: "web.routes.tabs.file_assistant.approve_question", defaultMessage: "Claude wants to run {count, plural, one {an action} other {# actions}} that need your approval.", description: "Files tab: text in the Claude chat panel when actions wait for approval; {count} is the number of actions" }, { count: detail.data?.pending.length ?? 1 })}</span>
+          <span className="min-w-0 flex-1">{intl.formatMessage({ id: "web.routes.tabs.file_assistant.approve_question", defaultMessage: "The assistant wants to run {count, plural, one {an action} other {# actions}} that need your approval.", description: "Files tab: text in the Assistant chat panel when actions wait for approval; {count} is the number of actions" }, { count: detail.data?.pending.length ?? 1 })}</span>
           <Button size="sm" variant="ghost" isDisabled={decide.isPending} onPress={() => decide.mutate(false)}>{intl.formatMessage(MESSAGES.decline)}</Button>
           <Button size="sm" variant="primary" isDisabled={decide.isPending} onPress={() => decide.mutate(true)}>{intl.formatMessage(MESSAGES.approve)}</Button>
         </div>
@@ -349,7 +349,7 @@ function ChatPanel({ id, onStarted, scope, file }: { id: string | null; onStarte
                 <span className="truncate">{fileName}</span>
               </span>
             )}
-            <ModelPicker value={model} onChange={setPickedModel} isDisabled={!ready} className={pickerClass} />
+            <ModelPicker value={model} onChange={setPickedModel} models={status.data?.models} isDisabled={!ready} className={pickerClass} />
             <EffortPicker value={model} onChange={setPickedModel} isDisabled={!ready} className={cn("mr-auto", pickerClass)} />
             {running && (
               <Button isIconOnly size="sm" variant="outline" aria-label={intl.formatMessage(MESSAGES.stop)} isDisabled={stop.isPending} onPress={interrupt} className="h-6 w-6 min-w-0 shrink-0">

@@ -18,7 +18,7 @@ const (
 )
 
 func (h *aiHandler) interrupt(ctx context.Context) {
-	if _, err := h.store.DB.ExecContext(ctx, `UPDATE ai_conversations SET status = ? WHERE session_id <> '' AND status IN (?, ?)`, aiInterrupted, aiRunning, aiAwaiting); err != nil {
+	if _, err := h.store.DB.ExecContext(ctx, `UPDATE ai_conversations SET status = ? WHERE (session_id <> '' OR model LIKE 'gpt-%') AND status IN (?, ?)`, aiInterrupted, aiRunning, aiAwaiting); err != nil {
 		slog.Warn("mark interrupted ai runs", "err", err)
 	}
 }

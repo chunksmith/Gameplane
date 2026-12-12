@@ -106,11 +106,11 @@ const FILES_MESSAGES = defineMessages({
   folder_tree: { id: "web.routes.tabs.files.folder_tree", defaultMessage: "Folder tree", description: "Files tab: accessible label of the folder tree panel shown beside the files in tree view; not shown as text" },
   tree_load_failed: { id: "web.routes.tabs.files.tree_load_failed", defaultMessage: "Could not load", description: "Files tab: muted text in the folder tree where a folder's contents could not be loaded" },
   tree_drop_hint: { id: "web.routes.tabs.files.tree_drop_hint", defaultMessage: "Drop files or folders here to upload", description: "Files tab: hint at the bottom of the folder tree saying files or folders can be dropped in to upload them" },
-  ask_claude: { id: "web.routes.tabs.files.ask_claude", defaultMessage: "Ask Claude", description: "Files tab: icon-only button beside the List and Tree switch that opens the Claude chat next to the open file or folder; read by screen readers; keep it short" },
+  ask_claude: { id: "web.routes.tabs.files.ask_claude", defaultMessage: "Ask the assistant", description: "Files tab: icon-only button beside the List and Tree switch that opens the Assistant chat next to the open file or folder; read by screen readers; keep it short" },
   open_files: { id: "web.routes.tabs.files.open_files", defaultMessage: "Open files", description: "Files tab: accessible label of the row of tabs above the editor in tree view, one tab per open file; not shown as text" },
   resize_tree: { id: "web.routes.tabs.files.resize_tree", defaultMessage: "Resize folder tree", description: "Files tab: accessible label of the drag handle between the folder tree and the files that changes the tree width; not shown as text" },
   open: { id: "web.routes.tabs.files.open", defaultMessage: "Open", description: "Files tab: item of the right-click menu on a folder tree entry that opens the file or folder; keep it short" },
-  resize_assistant: { id: "web.routes.tabs.files.resize_assistant", defaultMessage: "Resize Claude panel", description: "Files tab: accessible label of the drag handle between the open file or folder and the Claude chat that changes the chat width; not shown as text" },
+  resize_assistant: { id: "web.routes.tabs.files.resize_assistant", defaultMessage: "Resize assistant panel", description: "Files tab: accessible label of the drag handle between the open file or folder and the Assistant chat that changes the chat width; not shown as text" },
 });
 
 const SAVE_STATES = defineMessages({

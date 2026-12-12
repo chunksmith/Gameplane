@@ -166,6 +166,10 @@ type aiEvent struct {
 }
 
 func (h *aiHandler) begin(ctx context.Context, conv aiConversation, creds aiCreds, key string, sub bool, runID string, content []anthropic.BetaContentBlockParamUnion) {
+	if aiIsGPT(conv.Model) {
+		go h.runCodex(ctx, conv, creds, key, runID)
+		return
+	}
 	if sub {
 		go h.runCLI(ctx, conv, creds, key, runID, content)
 		return
@@ -182,6 +186,7 @@ func (h *aiHandler) runCLI(ctx context.Context, conv aiConversation, creds aiCre
 		h.settle(ctx, conv.ID, runID, aiFailed, "The assistant tool endpoint could not start.")
 		return
 	}
+	conv.instructions = &sync.Map{}
 	conv.Memory = h.serverMemory(runCtx, conv, creds)
 	linear := h.openLinear(runCtx, conv.UserID)
 	defer linear.close()
@@ -735,7 +740,12 @@ func (h *aiHandler) mcpLinearCall(ctx context.Context, req *mcp.CallToolRequest)
 	if run == nil || run.ended() {
 		return nil, errors.New("this assistant run has ended")
 	}
-	use := aiToolUse{name: req.Params.Name, raw: req.Params.Arguments}
+	text, failed := h.invokeLinear(ctx, run, req.Params.Name, req.Params.Arguments)
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}, IsError: failed}, nil
+}
+
+func (h *aiHandler) invokeLinear(ctx context.Context, run *aiLive, name string, args json.RawMessage) (string, bool) {
+	use := aiToolUse{name: name, raw: args}
 	text, failed := "The user declined this action.", true
 	switch {
 	case aiPlanBlocked(run.mode(), use.name, use.raw):
@@ -743,7 +753,7 @@ func (h *aiHandler) mcpLinearCall(ctx context.Context, req *mcp.CallToolRequest)
 	case run.mode() == aiModeBypass || !use.needsApproval(run.mode()) || h.await(ctx, run, aiToolInput{Method: use.method(), Path: use.target()}):
 		text, failed = run.linear.call(ctx, use.name, use.raw)
 	}
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}, IsError: failed}, nil
+	return text, failed
 }
 
 func (h *aiHandler) await(ctx context.Context, run *aiLive, in aiToolInput) bool {
@@ -845,7 +855,9 @@ func (h *aiHandler) waitingInput(id string) *aiToolInput {
 func (h *aiHandler) stop(id string) {
 	if run := h.liveRun(id); run != nil {
 		run.cancel()
-		run.proc.kill()
+		if run.proc != nil {
+			run.proc.kill()
+		}
 	}
 }
 
@@ -881,7 +893,7 @@ func (h *aiHandler) liveByToken(header string) *aiLive {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, run := range h.live {
-		if subtle.ConstantTimeCompare([]byte(run.proc.token), []byte(token)) == 1 {
+		if run.proc != nil && subtle.ConstantTimeCompare([]byte(run.proc.token), []byte(token)) == 1 {
 			return run
 		}
 	}
