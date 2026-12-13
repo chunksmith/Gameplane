@@ -33,7 +33,7 @@ var aiBuildTools = []aiToolSpec{
 	aiRepoSpec(aiBuildStart, "Start a build of a repository's working copy in the cluster, uncommitted changes included. Builds run one at a time per repository. Returns the new build; follow it with build_status and build_log.", nil, map[string]any{
 		"tool": map[string]any{"type": "string", "enum": []string{"auto", "maven", "gradle"}, "description": "Build tool (default: the repository's setting; auto detects it)"},
 		"jdk":  map[string]any{"type": "integer", "enum": []int{17, 21, 25}, "description": "JDK version (default: the repository's setting)"},
-		"args": map[string]any{"type": "string", "description": "Build tool arguments, for example -B clean package (default: the repository's setting)"},
+		"args": map[string]any{"type": "string", "description": "Build tool arguments, for example -B clean package for maven or clean build for gradle (default: the repository's setting)"},
 	}),
 	aiRepoSpec(aiBuildStatus, "Show one build's phase, source, artifacts and deployments.", []string{"build"}, map[string]any{"build": aiBuildNumberProperty}),
 	aiRepoSpec(aiBuildLog, "Show the last 200 lines of one build's log.", []string{"build"}, map[string]any{"build": aiBuildNumberProperty}),
