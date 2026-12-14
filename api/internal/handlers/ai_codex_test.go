@@ -56,6 +56,38 @@ func TestCodexSubscription(t *testing.T) {
 	}
 }
 
+func TestCodexSharedDisconnectBeforeTurn(t *testing.T) {
+	f := newAIFixture(t, true)
+	f.h.codex.root = t.TempDir()
+	writeCodexLogin(t, f.h.codex.home(sharedCodexUser))
+	k := &kube.Client{Typed: kubefake.NewClientset()}
+	f.h.codex.secrets = k.Secrets(notifNS)
+	MountAISecret(f.r, k, notifNS)
+	if f.do(http.MethodPut, "/admin/ai/codex", "admin", map[string]string{"accessToken": "workspace-token"}).Code != 204 {
+		t.Fatal("could not configure fallback token")
+	}
+	syncSecretData(t, k, notifNS, codexSecret)
+	f.routes["GET /repositories/site"] = func() (int, string) {
+		if f.do(http.MethodDelete, "/admin/ai/chatgpt/login", "admin", nil).Code != 204 {
+			t.Fatal("could not disconnect before the run started")
+		}
+		return 200, "{}"
+	}
+	f.h.codex.start = func(_ context.Context, home, token string) (*codexRPC, error) {
+		if token != "workspace-token" || !strings.HasPrefix(filepath.Base(home), "run-") {
+			t.Error("missing token fallback after shared disconnect")
+		}
+		events := strings.NewReader(`
+{"id":1,"result":{"thread":{"id":"thread"},"model":"gpt-6.2-sol"}}
+{"id":2,"result":{}}
+{"method":"turn/completed","params":{"threadId":"thread","turn":{"status":"completed"}}}
+`)
+		return &codexRPC{read: json.NewDecoder(events), write: json.NewEncoder(io.Discard), close: func() {}}, nil
+	}
+	conv := f.create(map[string]any{"prompt": "inspect", "model": "gpt-6.2-sol", "repository": "site", "namespace": "games"})
+	f.wait(conv.ID, aiIdle)
+}
+
 func TestCodexTurn(t *testing.T) {
 	t.Run("personal", func(t *testing.T) { testCodexTurn(t, true, false) })
 	t.Run("shared only", func(t *testing.T) { testCodexTurn(t, false, true) })

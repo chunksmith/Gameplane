@@ -174,7 +174,14 @@ func (h *aiHandler) codexTurn(ctx context.Context, run *aiLive, token string) er
 	home := h.codex.home(conv.UserID)
 	if h.codex.connected(sharedCodexUser) {
 		home, token = h.codex.home(sharedCodexUser), ""
-	} else if token != "" {
+	} else if token == "" {
+		var personal bool
+		token, personal = h.codexCredential(ctx, conv.UserID)
+		if !personal && token == "" {
+			return errors.New("lost ChatGPT connection before the turn started")
+		}
+	}
+	if token != "" {
 		if err := os.MkdirAll(h.codex.root, 0o700); err != nil {
 			return fmt.Errorf("create Codex root: %w", err)
 		}
@@ -209,7 +216,7 @@ func (h *aiHandler) codexTurn(ctx context.Context, run *aiLive, token string) er
 		return err
 	}
 	if thread.Thread.ID == "" || thread.Model != conv.Model {
-		return errors.New("Codex model unavailable")
+		return errors.New("requested Codex model unavailable")
 	}
 	if err := c.call("turn/start", map[string]any{
 		"threadId": thread.Thread.ID, "input": input, "model": conv.Model, "effort": conv.Effort, "environments": []string{},
@@ -266,7 +273,7 @@ func (h *aiHandler) codexStream(ctx context.Context, run *aiLive, c *codexRPC, t
 		case "turn/completed":
 			h.addUsage(ctx, run.conv.ID, usage)
 			if params.Turn.Status != "completed" {
-				return errors.New("Codex turn failed")
+				return errors.New("failed to complete Codex turn")
 			}
 			return nil
 		}
