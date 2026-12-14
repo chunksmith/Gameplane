@@ -73,6 +73,7 @@ export interface AssistantStatus {
   skills?: string[];
   models?: string[];
   chatgptConnected?: boolean;
+  chatgptShared?: boolean;
 }
 
 export interface ChatGPTLogin {
@@ -253,6 +254,8 @@ export const AssistantAdmin = {
   deleteSecret: () => api<void>("/admin/ai/secret", { method: "DELETE" }),
   putCodex: (accessToken: string) => api<void>("/admin/ai/codex", { method: "PUT", body: { accessToken } }),
   deleteCodex: () => api<void>("/admin/ai/codex", { method: "DELETE" }),
+  chatgptLogin: () => api<ChatGPTLogin>("/admin/ai/chatgpt/login", { method: "POST", body: {} }),
+  chatgptLogout: () => api<void>("/admin/ai/chatgpt/login", { method: "DELETE" }),
 };
 
 export function linearTool(block: AssistantBlock): string {

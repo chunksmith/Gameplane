@@ -22,11 +22,15 @@ import (
 	"github.com/GameplanePanel/gameplane/api/internal/messages"
 )
 
-const codexSecret = "gameplane-ai-codex"
+const (
+	codexSecret     = "gameplane-ai-codex"
+	sharedCodexUser = int64(-1)
+)
 
 type codexLogin struct {
 	VerificationURL string `json:"verificationUrl"`
 	UserCode        string `json:"userCode"`
+	initiator       int64
 	cancel          context.CancelFunc
 }
 
@@ -71,11 +75,19 @@ func mountCodexSecret(r chi.Router, k *kube.Client, ns string) {
 }
 
 func (c *codexState) home(user int64) string {
+	if user == sharedCodexUser {
+		return filepath.Join(c.root, "shared")
+	}
 	return filepath.Join(c.root, strconv.FormatInt(user, 10))
 }
 
+func (c *codexState) connected(user int64) bool {
+	_, err := os.Stat(filepath.Join(c.home(user), "auth.json"))
+	return err == nil
+}
+
 func (h *aiHandler) codexCredential(ctx context.Context, userID int64) (string, bool) {
-	if _, err := os.Stat(filepath.Join(h.codex.home(userID), "auth.json")); err == nil {
+	if h.codex.connected(userID) {
 		return "", true
 	}
 	secrets := h.codex.secrets
@@ -93,21 +105,38 @@ func (h *aiHandler) mountChatGPT(r chi.Router) {
 	h.codex.start = startCodex
 	h.codex.slots = make(chan struct{}, aiCLIMax)
 	h.codex.logins = make(map[int64]*codexLogin)
-	r.Post("/ai/chatgpt/login", h.loginChatGPT)
-	r.Delete("/ai/chatgpt/login", h.disconnectChatGPT)
+	mount := func(path string, account func(*http.Request) int64) {
+		r.Post(path, func(w http.ResponseWriter, req *http.Request) {
+			h.loginChatGPT(w, req, account(req))
+		})
+		r.Delete(path, func(w http.ResponseWriter, req *http.Request) {
+			h.disconnectChatGPT(w, req, account(req))
+		})
+	}
+	mount("/ai/chatgpt/login", func(req *http.Request) int64 { return auth.UserFromContext(req.Context()).ID })
+	mount("/admin/ai/chatgpt/login", func(*http.Request) int64 { return sharedCodexUser })
 }
 
-func (h *aiHandler) loginChatGPT(w http.ResponseWriter, req *http.Request) {
-	if !h.settings(req.Context()).Enabled {
+func (h *aiHandler) loginChatGPT(w http.ResponseWriter, req *http.Request, user int64) {
+	if user != sharedCodexUser && !h.settings(req.Context()).Enabled {
 		httperr.WriteMessage(w, req, messages.New("server.ai.disabled", nil))
 		return
 	}
-	user := auth.UserFromContext(req.Context()).ID
+	initiator := auth.UserFromContext(req.Context()).ID
 	h.codex.mu.Lock()
 	w.Header().Set("Cache-Control", "no-store")
+	if user == sharedCodexUser && h.codex.connected(user) {
+		h.codex.mu.Unlock()
+		httperr.WriteMessage(w, req, messages.New("server.ai.shared_connected", nil))
+		return
+	}
 	if pending := h.codex.logins[user]; pending != nil {
 		code := *pending
 		h.codex.mu.Unlock()
+		if code.initiator != initiator {
+			httperr.WriteMessage(w, req, messages.New("server.ai.shared_pending", nil))
+			return
+		}
 		if code.UserCode == "" {
 			httperr.WriteMessage(w, req, messages.New("server.ai.login_starting", nil))
 			return
@@ -123,7 +152,7 @@ func (h *aiHandler) loginChatGPT(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), 15*time.Minute)
-	login := &codexLogin{cancel: cancel}
+	login := &codexLogin{cancel: cancel, initiator: initiator}
 	h.codex.logins[user] = login
 	h.codex.mu.Unlock()
 	home := h.codex.home(user)
@@ -186,17 +215,21 @@ func (h *aiHandler) loginChatGPT(w http.ResponseWriter, req *http.Request) {
 	writeJSON(w, code)
 }
 
-func (h *aiHandler) disconnectChatGPT(w http.ResponseWriter, req *http.Request) {
-	user := auth.UserFromContext(req.Context()).ID
+func (h *aiHandler) disconnectChatGPT(w http.ResponseWriter, req *http.Request, user int64) {
+	shared := user == sharedCodexUser
 	h.codex.mu.Lock()
 	defer h.codex.mu.Unlock()
 	if login := h.codex.logins[user]; login != nil {
 		login.cancel()
 	}
+	if shared && !h.codex.connected(user) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, run := range h.live {
-		if run.conv.UserID == user && aiIsGPT(run.conv.Model) && !run.ended() {
+		if (shared || run.conv.UserID == user) && aiIsGPT(run.conv.Model) && !run.ended() {
 			httperr.WriteMessage(w, req, messages.New("server.ai.codex_active", nil))
 			return
 		}

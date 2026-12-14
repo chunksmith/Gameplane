@@ -89,7 +89,8 @@ import {
   type SinkKind,
   type TelemetryCfg,
 } from "@/lib/config";
-import { ASSISTANT_EFFORTS, ASSISTANT_MODELS, ASSISTANT_MODES, AssistantAdmin } from "@/lib/assistant";
+import { ASSISTANT_EFFORTS, ASSISTANT_MODELS, ASSISTANT_MODES, AssistantAdmin, useAssistantStatus } from "@/lib/assistant";
+import { ChatGPTSignIn } from "@/components/settings/ChatGPTSignIn";
 import { LinearLogo } from "@/components/assistant/LinearLogo";
 import { ErrorBanner } from "@/components/backups/ErrorBanner";
 import { ModuleSourcesPanel } from "@/components/modules/ModuleSourcesPanel";
@@ -925,7 +926,7 @@ function AddProviderForm({
           </Description>
         </TextField>
       </div>
-      <div className="space-y-3 border-t border-border pt-3">
+      <div className="border-t border-border pt-3">
         <div>
           <div className="text-sm font-medium">{intl.formatMessage({ id: "web.routes.admin_settings.role_mapping", defaultMessage: "Role mapping", description: "Admin settings: heading of the part of the provider form that maps identity-provider groups to dashboard roles" })}</div>
           <p className="pt-0.5 text-xs text-muted">{intl.formatMessage({ id: "web.routes.admin_settings.map_idp_groups_comma_separated_to", defaultMessage: "Map IdP groups (comma-separated) to dashboard roles. A user's highest matching role wins (admin > operator > viewer), and roles re-sync on every login while any mapping is set.", description: "Admin settings: explanation under the role mapping heading: comma-separated IdP groups map to dashboard roles, the highest match wins and roles resync on each login" })}</p>
@@ -1264,7 +1265,7 @@ function AISection({ initial }: { initial?: AICfg }) {
     <SectionCard
       icon={Sparkles}
       title={intl.formatMessage({ id: "web.routes.admin_settings.ai_assistant", defaultMessage: "AI assistant", description: "Admin settings: title of the AI assistant card that holds the Claude credential and assistant defaults; keep it short" })}
-      subtitle={intl.formatMessage({ id: "web.routes.admin_settings.ai_subtitle", defaultMessage: "Configure Claude and ChatGPT for the panel. Users can also connect their own ChatGPT account under Settings → Integrations.", description: "Admin settings: overview of shared and personal assistant connections" })}
+      subtitle={intl.formatMessage({ id: "web.routes.admin_settings.ai_subtitle", defaultMessage: "Configure Claude and ChatGPT for the panel and choose the default model.", description: "Admin settings: overview of shared and personal assistant connections" })}
       footer={
         <>
           <SaveStatus pending={f.pending} error={f.error} saved={f.saved} />
@@ -1448,6 +1449,8 @@ function LinearSettings({ draft, update }: { draft: AICfg; update: (patch: Parti
 
 function CodexSettings({ draft, update, stageSecret }: { draft: AICfg; update: (patch: Partial<AICfg>) => void; stageSecret: (key: string, change: StagedSecret) => void }) {
   const intl = useOptionalIntl();
+  const status = useAssistantStatus();
+  const shared = !!status.data?.chatgptShared;
   const [editing, setEditing] = useState(false);
   const [accessToken, setAccessToken] = useState("");
 
@@ -1468,10 +1471,28 @@ function CodexSettings({ draft, update, stageSecret }: { draft: AICfg; update: (
 
   return (
     <div className="space-y-3 rounded-xl border border-border p-3">
+      <div className="border-b border-border">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-48 flex-1">
+            <div className="text-sm">{intl.formatMessage({ id: "web.routes.admin_settings.chatgpt_shared", defaultMessage: "ChatGPT sign-in for everyone", description: "Admin settings: label of the shared ChatGPT sign-in row in the AI assistant card; ChatGPT is a product name, usually left untranslated" })}</div>
+            <div className="text-xs text-muted">{intl.formatMessage({ id: "web.routes.admin_settings.chatgpt_shared_hint", defaultMessage: "Once connected, this account immediately handles all GPT requests, including those from users with personal accounts. All usage counts against its limits.", description: "Admin settings: hint under the shared ChatGPT sign-in row; explains the priority of the shared sign-in, user sign-ins and the Codex token" })}</div>
+          </div>
+          <span
+            className={cn(
+              "flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs",
+              shared ? "bg-success/15 text-success" : "bg-muted/15 text-muted",
+            )}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-current" />
+            {shared ? intl.formatMessage({ id: "web.routes.admin_settings.chatgpt_connected", defaultMessage: "Connected", description: "Admin settings: badge on the shared ChatGPT sign-in once an admin has signed in" }) : intl.formatMessage({ id: "web.routes.admin_settings.chatgpt_not_connected", defaultMessage: "Not connected", description: "Admin settings: badge on the shared ChatGPT sign-in before an admin has signed in" })}
+          </span>
+        </div>
+        <ChatGPTSignIn connected={shared} start={AssistantAdmin.chatgptLogin} stop={AssistantAdmin.chatgptLogout} />
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <div className="text-sm">{intl.formatMessage({ id: "web.routes.admin_settings.codex_credential", defaultMessage: "ChatGPT subscription (Codex)", description: "Admin settings: label of the Codex access token row in the AI assistant card; the product name ChatGPT and the tool name Codex are usually left untranslated" })}</div>
-          <div className="text-xs text-muted">{intl.formatMessage({ id: "web.routes.admin_settings.codex_hint", defaultMessage: "Use a Codex access token from a ChatGPT Business or Enterprise workspace. Users without a personal connection use this workspace’s allowance.", description: "Admin settings: hint under the Codex access token row; the token comes from a workspace ChatGPT subscription, not a Platform API key" })}</div>
+          <div className="text-sm">{intl.formatMessage({ id: "web.routes.admin_settings.codex_credential", defaultMessage: "Codex access token", description: "Admin settings: label of the Codex access token row in the AI assistant card; the product name ChatGPT and the tool name Codex are usually left untranslated" })}</div>
+          <div className="text-xs text-muted">{intl.formatMessage({ id: "web.routes.admin_settings.codex_hint", defaultMessage: "This Business or Enterprise token is used only when neither a shared nor a personal ChatGPT account is connected.", description: "Admin settings: hint under the Codex access token row; the token comes from a workspace ChatGPT subscription, not a Platform API key" })}</div>
         </div>
         <span
           className={cn(

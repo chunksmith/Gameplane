@@ -172,7 +172,9 @@ func (h *aiHandler) codexTurn(ctx context.Context, run *aiLive, token string) er
 		return err
 	}
 	home := h.codex.home(conv.UserID)
-	if token != "" {
+	if h.codex.connected(sharedCodexUser) {
+		home, token = h.codex.home(sharedCodexUser), ""
+	} else if token != "" {
 		if err := os.MkdirAll(h.codex.root, 0o700); err != nil {
 			return fmt.Errorf("create Codex root: %w", err)
 		}

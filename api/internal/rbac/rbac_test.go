@@ -189,6 +189,10 @@ func TestAllow(t *testing.T) {
 		{RoleAdmin, "GET", "/admin/config", scope.DefaultCluster, true},
 		{RoleOperator, "PUT", "/admin/config/general", scope.DefaultCluster, false},
 		{RoleAdmin, "PUT", "/admin/config/general", scope.DefaultCluster, true},
+		{RoleViewer, "POST", "/admin/ai/chatgpt/login", scope.DefaultCluster, false},
+		{RoleOperator, "DELETE", "/admin/ai/chatgpt/login", scope.DefaultCluster, false},
+		{RoleAdmin, "POST", "/admin/ai/chatgpt/login", scope.DefaultCluster, true},
+		{RoleAdmin, "DELETE", "/admin/ai/chatgpt/login", scope.DefaultCluster, true},
 		// Notification test-sends share the config manage permission.
 		{RoleViewer, "POST", "/admin/notifications/sinks/x/test", scope.DefaultCluster, false},
 		{RoleOperator, "POST", "/admin/notifications/sinks/x/test", scope.DefaultCluster, false},

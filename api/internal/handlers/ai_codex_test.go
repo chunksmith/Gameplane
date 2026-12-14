@@ -38,13 +38,7 @@ func TestCodexSubscription(t *testing.T) {
 	if rr := f.do(http.MethodPost, "/ai/warm", "", map[string]string{"model": "claude-sonnet-5-5"}); rr.Code != 503 {
 		t.Fatal("Codex credential accepted for Claude")
 	}
-	home := f.h.codex.home(1)
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, "auth.json"), []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeCodexLogin(t, f.h.codex.home(1))
 	if token, personal := f.h.codexCredential(t.Context(), 1); !personal || token != "" {
 		t.Error("personal login did not take priority")
 	}
@@ -63,14 +57,21 @@ func TestCodexSubscription(t *testing.T) {
 }
 
 func TestCodexTurn(t *testing.T) {
+	t.Run("personal", func(t *testing.T) { testCodexTurn(t, true, false) })
+	t.Run("shared only", func(t *testing.T) { testCodexTurn(t, false, true) })
+	t.Run("shared overrides personal", func(t *testing.T) { testCodexTurn(t, true, true) })
+}
+
+func testCodexTurn(t *testing.T, personal, shared bool) {
 	f := newAIFixture(t, true)
 	f.h.codex.root = t.TempDir()
 	home := f.h.codex.home(1)
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		t.Fatal(err)
+	if personal {
+		writeCodexLogin(t, home)
 	}
-	if err := os.WriteFile(filepath.Join(home, "auth.json"), []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
+	if shared {
+		home = filepath.Join(f.h.codex.root, "shared")
+		writeCodexLogin(t, home)
 	}
 	f.routes["GET /repositories/site"] = func() (int, string) { return 200, "{}" }
 	f.routes["GET /repositories/site/files/read"] = func() (int, string) { return 200, "Use tabs here." }
@@ -124,8 +125,18 @@ func TestCodexInput(t *testing.T) {
 	}
 }
 
-func TestChatGPTDeviceLogin(t *testing.T) {
-	f := newAIFixture(t, true)
+func writeCodexLogin(t *testing.T, home string) {
+	t.Helper()
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "auth.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func completeDeviceLogin(t *testing.T, f *aiFixture, path, user string) {
+	t.Helper()
 	f.h.codex.root = t.TempDir()
 	f.h.codex.slots = make(chan struct{}, 1)
 	reader, writer := io.Pipe()
@@ -145,7 +156,7 @@ func TestChatGPTDeviceLogin(t *testing.T) {
 		return &codexRPC{read: json.NewDecoder(io.MultiReader(reply, reader)), write: json.NewEncoder(&requests), close: func() { reader.Close() }}, nil
 	}
 	for range 2 {
-		rr := f.do(http.MethodPost, "/ai/chatgpt/login", "", nil)
+		rr := f.do(http.MethodPost, path, user, nil)
 		if rr.Code != 200 || !strings.Contains(rr.Body.String(), "test-code") || strings.Contains(rr.Body.String(), "private") || rr.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("device login = %d %s", rr.Code, rr.Body.String())
 		}
@@ -153,7 +164,12 @@ func TestChatGPTDeviceLogin(t *testing.T) {
 	if strings.Count(requests.String(), "chatgptDeviceCode") != 1 {
 		t.Fatal("duplicate login session")
 	}
-	if _, connected := f.h.codexCredential(t.Context(), 1); connected {
+	if path == "/admin/ai/chatgpt/login" {
+		if rr := f.do(http.MethodPost, path, "bob", nil); rr.Code != http.StatusConflict || strings.Contains(rr.Body.String(), "test-code") {
+			t.Fatal("shared login exposed a device code to another administrator")
+		}
+	}
+	if rr := f.do(http.MethodGet, "/ai/status", "", nil); strings.Contains(rr.Body.String(), `"chatgptShared":true`) || strings.Contains(rr.Body.String(), `"chatgptConnected":true`) {
 		t.Fatal("accepted incomplete login")
 	}
 	if _, err := io.WriteString(writer, `{"method":"account/login/completed","params":{"success":true}}`); err != nil {
@@ -164,10 +180,50 @@ func TestChatGPTDeviceLogin(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("login did not finish")
 	}
+}
+
+func TestChatGPTDeviceLogin(t *testing.T) {
+	f := newAIFixture(t, true)
+	completeDeviceLogin(t, f, "/ai/chatgpt/login", "")
 	if _, connected := f.h.codexCredential(t.Context(), 1); !connected {
 		t.Fatal("missing personal login")
 	}
 	if _, connected := f.h.codexCredential(t.Context(), 2); connected {
 		t.Fatal("login crossed accounts")
 	}
+}
+
+func TestSharedChatGPTDeviceLogin(t *testing.T) {
+	const path = "/admin/ai/chatgpt/login"
+	f := newAIFixture(t, false)
+	completeDeviceLogin(t, f, path, "admin")
+	writeCodexLogin(t, f.h.codex.home(1))
+	status := func(user string, shared, personal bool) {
+		t.Helper()
+		rr := f.do(http.MethodGet, "/ai/status", user, nil)
+		var state struct{ ChatGPTShared, ChatGPTConnected bool }
+		if rr.Code != 200 || json.Unmarshal(rr.Body.Bytes(), &state) != nil || state.ChatGPTShared != shared || state.ChatGPTConnected != personal || strings.Contains(rr.Body.String(), "private") {
+			t.Fatalf("unexpected status for %q: %s", user, rr.Body)
+		}
+	}
+	status("", true, true)
+	status("bob", true, false)
+	if f.do(http.MethodPost, path, "admin", nil).Code != http.StatusConflict {
+		t.Fatal("replaced shared login without disconnecting")
+	}
+	if f.do(http.MethodDelete, "/ai/chatgpt/login", "bob", nil).Code != 204 {
+		t.Fatal("personal disconnect failed")
+	}
+	status("bob", true, false)
+	done := make(chan struct{})
+	f.h.track(&aiLive{conv: aiConversation{UserID: 2, Model: "gpt-6.2-sol"}, done: done})
+	if f.do(http.MethodDelete, path, "admin", nil).Code != http.StatusConflict {
+		t.Fatal("disconnected shared account during another user's GPT turn")
+	}
+	close(done)
+	if f.do(http.MethodDelete, path, "admin", nil).Code != 204 {
+		t.Fatal("shared disconnect failed")
+	}
+	status("", false, true)
+	status("bob", false, false)
 }

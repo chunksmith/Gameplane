@@ -158,4 +158,36 @@ describe("AdminSettings AI assistant", () => {
     expect(secretBody).toEqual({ oauthToken: "sk-ant-oat01-test" });
     expect(saved).toEqual({ enabled: false, defaultModel: "claude-opus-5-5", defaultEffort: "medium", apiKeySet: true, subscriptionSet: true });
   });
+
+  it("starts a shared ChatGPT sign-in while the assistant is off and cancels it", async () => {
+    let cancelled = false;
+    server.use(
+      http.post("/admin/ai/chatgpt/login", () => HttpResponse.json({ verificationUrl: "https://auth.example.test/device", userCode: "ABCD-1234" })),
+      http.delete("/admin/ai/chatgpt/login", () => {
+        cancelled = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await gotoAI();
+    await userEvent.click(await screen.findByRole("button", { name: "Sign in with ChatGPT" }));
+    expect(await screen.findByText("ABCD-1234")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(cancelled).toBe(true));
+  });
+
+  it("shows the shared ChatGPT sign-in as connected and disconnects it", async () => {
+    let disconnected = false;
+    server.use(
+      http.get("/ai/status", () => HttpResponse.json({ enabled: false, configured: false, defaultModel: "claude-opus-5-5", defaultEffort: "medium", chatgptShared: true })),
+      http.delete("/admin/ai/chatgpt/login", () => {
+        disconnected = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await gotoAI();
+    expect(await screen.findByText("Connected")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign in with ChatGPT" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(disconnected).toBe(true));
+  });
 });

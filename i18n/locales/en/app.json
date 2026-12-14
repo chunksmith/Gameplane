@@ -672,7 +672,7 @@
     "description": "Headline of a notification without a resource, such as a test send. instance is the Gameplane instance name, event is the event name."
   },
   "server.ai.codex_active": {
-    "defaultMessage": "Stop your active GPT conversations before disconnecting ChatGPT.",
+    "defaultMessage": "Stop active GPT conversations before disconnecting ChatGPT.",
     "description": "Assistant error when the user tries to disconnect while Codex is active."
   },
   "server.ai.codex_token": {
@@ -694,6 +694,14 @@
   "server.ai.login_starting": {
     "defaultMessage": "ChatGPT sign-in is starting. Try again shortly.",
     "description": "Assistant error when the user requests another device code during sign-in startup."
+  },
+  "server.ai.shared_connected": {
+    "defaultMessage": "A shared ChatGPT account is already connected. Disconnect it first.",
+    "description": "Assistant error when an administrator tries to replace a shared ChatGPT login."
+  },
+  "server.ai.shared_pending": {
+    "defaultMessage": "Another administrator is already connecting a shared ChatGPT account.",
+    "description": "Assistant error when a second administrator requests a pending device code."
   },
   "server.already_exists": {
     "defaultMessage": "already exists",
@@ -7184,7 +7192,7 @@
     "description": "Admin settings: hint under the AI assistant switch; turning it on adds the Assistant page and the server Assistant tab"
   },
   "web.routes.admin_settings.ai_subtitle": {
-    "defaultMessage": "Configure Claude and ChatGPT for the panel. Users can also connect their own ChatGPT account under Settings → Integrations.",
+    "defaultMessage": "Configure Claude and ChatGPT for the panel and choose the default model.",
     "description": "Admin settings: overview of shared and personal assistant connections"
   },
   "web.routes.admin_settings.always_available_modrinth_thunderstore": {
@@ -7271,6 +7279,22 @@
     "defaultMessage": "Channel",
     "description": "Admin settings: label of the update channel row; its value is set by the container image tags"
   },
+  "web.routes.admin_settings.chatgpt_connected": {
+    "defaultMessage": "Connected",
+    "description": "Admin settings: badge on the shared ChatGPT sign-in once an admin has signed in"
+  },
+  "web.routes.admin_settings.chatgpt_not_connected": {
+    "defaultMessage": "Not connected",
+    "description": "Admin settings: badge on the shared ChatGPT sign-in before an admin has signed in"
+  },
+  "web.routes.admin_settings.chatgpt_shared": {
+    "defaultMessage": "ChatGPT sign-in for everyone",
+    "description": "Admin settings: label of the shared ChatGPT sign-in row in the AI assistant card; ChatGPT is a product name, usually left untranslated"
+  },
+  "web.routes.admin_settings.chatgpt_shared_hint": {
+    "defaultMessage": "Once connected, this account immediately handles all GPT requests, including those from users with personal accounts. All usage counts against its limits.",
+    "description": "Admin settings: hint under the shared ChatGPT sign-in row; explains the priority of the shared sign-in, user sign-ins and the Codex token"
+  },
   "web.routes.admin_settings.choose_a_registered_cluster_above_or": {
     "defaultMessage": "Choose a registered cluster above, or register one on the Clusters page.",
     "description": "Admin settings: text in the select-a-cluster card asking the user to pick a cluster above or register one on the Clusters page"
@@ -7292,11 +7316,11 @@
     "description": "Admin settings: label of the field for the Codex access token of a ChatGPT subscription"
   },
   "web.routes.admin_settings.codex_credential": {
-    "defaultMessage": "ChatGPT subscription (Codex)",
+    "defaultMessage": "Codex access token",
     "description": "Admin settings: label of the Codex access token row in the AI assistant card; the product name ChatGPT and the tool name Codex are usually left untranslated"
   },
   "web.routes.admin_settings.codex_hint": {
-    "defaultMessage": "Use a Codex access token from a ChatGPT Business or Enterprise workspace. Users without a personal connection use this workspace’s allowance.",
+    "defaultMessage": "This Business or Enterprise token is used only when neither a shared nor a personal ChatGPT account is connected.",
     "description": "Admin settings: hint under the Codex access token row; the token comes from a workspace ChatGPT subscription, not a Platform API key"
   },
   "web.routes.admin_settings.configuration_changed": {
@@ -10189,11 +10213,15 @@
   },
   "web.routes.integrations.chatgpt_disconnect": {
     "defaultMessage": "Disconnect",
-    "description": "Integrations settings: button that removes the user's ChatGPT sign-in"
+    "description": "Integrations settings: button that disconnects the selected ChatGPT account"
+  },
+  "web.routes.integrations.chatgpt_shared_active": {
+    "defaultMessage": "Your administrator's shared account handles all GPT requests. Your personal account is unused while it is active.",
+    "description": "Integrations settings: the shared ChatGPT account takes priority over a personal login"
   },
   "web.routes.integrations.chatgpt_sign_in": {
     "defaultMessage": "Sign in with ChatGPT",
-    "description": "Integrations settings: button that starts the personal ChatGPT sign-in"
+    "description": "Integrations settings: button that starts ChatGPT sign-in"
   },
   "web.routes.integrations.chatgpt_subtitle": {
     "defaultMessage": "Sign in with your own ChatGPT account. The assistant uses it before the shared Codex token.",

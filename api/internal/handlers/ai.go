@@ -441,22 +441,28 @@ func (h *aiHandler) userAssistant(ctx context.Context, userID int64) (string, st
 
 type aiAccess struct {
 	aiSettings
-	models       []string
-	claudeKey    string
-	subscription bool
-	codexToken   string
-	personal     bool
+	models        []string
+	claudeKey     string
+	subscription  bool
+	codexToken    string
+	personal      bool
+	sharedChatGPT bool
 }
 
 func (h *aiHandler) access(ctx context.Context) aiAccess {
 	user := auth.UserFromContext(ctx).ID
 	a := aiAccess{aiSettings: h.settings(ctx), models: []string{}}
 	a.claudeKey, a.subscription = h.key(ctx)
-	a.codexToken, a.personal = h.codexCredential(ctx, user)
+	a.sharedChatGPT = h.codex.connected(sharedCodexUser)
+	if a.sharedChatGPT {
+		a.personal = h.codex.connected(user)
+	} else {
+		a.codexToken, a.personal = h.codexCredential(ctx, user)
+	}
 	if a.claudeKey != "" {
 		a.models = append(a.models, aiModels...)
 	}
-	if a.personal || a.codexToken != "" {
+	if a.personal || a.codexToken != "" || a.sharedChatGPT {
 		a.models = append(a.models, aiGPTModels...)
 	}
 	model, effort, _ := h.userAssistant(ctx, user)
@@ -540,7 +546,7 @@ func (a aiAccess) ready(w http.ResponseWriter, model string) (string, bool, bool
 		return "", false, false
 	}
 	if aiIsGPT(model) {
-		if a.codexToken == "" && !a.personal {
+		if a.codexToken == "" && !a.personal && !a.sharedChatGPT {
 			http.Error(w, "the ChatGPT model has no connected account", http.StatusServiceUnavailable)
 			return "", false, false
 		}
@@ -563,6 +569,7 @@ func (h *aiHandler) status(w http.ResponseWriter, req *http.Request) {
 		"skills":           skills,
 		"models":           s.models,
 		"chatgptConnected": s.personal,
+		"chatgptShared":    s.sharedChatGPT,
 		"enabled":          s.Enabled,
 		"configured":       len(s.models) > 0,
 		"defaultModel":     s.DefaultModel,

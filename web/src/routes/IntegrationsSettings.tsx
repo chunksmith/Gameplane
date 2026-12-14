@@ -1,51 +1,27 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card, Input, Label, TextField } from "@heroui/react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SettingsNav } from "@/components/ui/SettingsNav";
 import { LinearLogo } from "@/components/assistant/LinearLogo";
+import { ChatGPTSignIn } from "@/components/settings/ChatGPTSignIn";
 import { GitHubCard } from "@/components/settings/GitHubCard";
 import { MavenCard } from "@/components/settings/MavenCard";
-import { Assistant, useAssistantStatus, type ChatGPTLogin } from "@/lib/assistant";
+import { Assistant, useAssistantStatus } from "@/lib/assistant";
 import { can, useMe } from "@/lib/auth";
 import { errorTextIntl } from "@/lib/errors";
 import { useOptionalIntl } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 
 const LINEAR_KEY_PLACEHOLDER = "lin_api_…";
-const CHATGPT_LOGIN_TIMEOUT_MS = 15 * 60_000;
-const CHATGPT_POLL_MS = 3_000;
 
 function ChatGPTCard() {
   const intl = useOptionalIntl();
   const status = useAssistantStatus();
-  const qc = useQueryClient();
-  const [login, setLogin] = useState<(ChatGPTLogin & { expiresAt: number }) | null>(null);
-  const connected = !!status.data?.chatgptConnected;
-  const start = useMutation({
-    mutationFn: Assistant.chatgptLogin,
-    onSuccess: (next) => setLogin({ ...next, expiresAt: Date.now() + CHATGPT_LOGIN_TIMEOUT_MS }),
-  });
-  const { mutate: stop, isPending: stopping, error: disconnectError } = useMutation({
-    mutationFn: Assistant.chatgptLogout,
-    onSettled: () => {
-      setLogin(null);
-      void qc.invalidateQueries({ queryKey: ["ai", "status"] });
-    },
-  });
-
-  useEffect(() => {
-    if (!login || connected) return;
-    const timer = setInterval(() => {
-      if (Date.now() >= login.expiresAt) setLogin(null);
-      else void qc.invalidateQueries({ queryKey: ["ai", "status"] });
-    }, CHATGPT_POLL_MS);
-    return () => clearInterval(timer);
-  }, [login, connected, qc]);
-
   if (!status.data?.enabled) return null;
-  const waiting = !!login && !connected;
+  const connected = !!status.data.chatgptConnected;
+  const shared = !!status.data.chatgptShared;
 
   return (
     <Card>
@@ -53,7 +29,11 @@ function ChatGPTCard() {
         <div className="flex flex-wrap items-center gap-3 pb-3.5">
           <div className="min-w-48 flex-1">
             <div className="text-sm font-semibold">{intl.formatMessage({ id: "web.routes.integrations.chatgpt", defaultMessage: "ChatGPT", description: "Integrations settings: title of the ChatGPT card; a product name, usually left untranslated" })}</div>
-            <div className="text-xs text-muted">{intl.formatMessage({ id: "web.routes.integrations.chatgpt_subtitle", defaultMessage: "Sign in with your own ChatGPT account. The assistant uses it before the shared Codex token.", description: "Integrations settings: subtitle of the ChatGPT card; the user's own ChatGPT sign-in takes priority over the admin's shared Codex token" })}</div>
+            <div className="text-xs text-muted">
+              {shared
+                ? intl.formatMessage({ id: "web.routes.integrations.chatgpt_shared_active", defaultMessage: "Your administrator's shared account handles all GPT requests. Your personal account is unused while it is active.", description: "Integrations settings: the shared ChatGPT account takes priority over a personal login" })
+                : intl.formatMessage({ id: "web.routes.integrations.chatgpt_subtitle", defaultMessage: "Sign in with your own ChatGPT account. The assistant uses it before the shared Codex token.", description: "Integrations settings: subtitle of the ChatGPT card; the user's own ChatGPT sign-in takes priority over the admin's shared Codex token" })}
+            </div>
           </div>
           {connected && (
             <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-success/15 px-2.5 py-1 text-xs text-success">
@@ -62,30 +42,7 @@ function ChatGPTCard() {
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-3 py-3.5">
-          {waiting && (
-            <div className="w-full space-y-2 text-sm">
-              <div className="text-xs text-muted">{intl.formatMessage({ id: "web.routes.integrations.chatgpt_code_hint", defaultMessage: "Open the link in a new tab and enter the code below.", description: "Integrations settings: instruction above the ChatGPT sign-in link and code" })}</div>
-              <a href={login.verificationUrl} target="_blank" rel="noopener noreferrer" className="block break-all text-accent underline">{login.verificationUrl}</a>
-              <code className="block font-mono text-lg tracking-widest">{login.userCode}</code>
-              <div className="text-xs text-muted">{intl.formatMessage({ id: "web.routes.integrations.chatgpt_waiting", defaultMessage: "Waiting for you to finish signing in…", description: "Integrations settings: status under the ChatGPT sign-in code while the sign-in is pending" })}</div>
-            </div>
-          )}
-          {!connected && !waiting && (
-            <Button variant="secondary" size="sm" isPending={start.isPending} onPress={() => start.mutate()}>
-              {intl.formatMessage({ id: "web.routes.integrations.chatgpt_sign_in", defaultMessage: "Sign in with ChatGPT", description: "Integrations settings: button that starts the personal ChatGPT sign-in" })}
-            </Button>
-          )}
-          {connected && (
-            <Button variant="danger" size="sm" isPending={stopping} onPress={() => stop()}>
-              {intl.formatMessage({ id: "web.routes.integrations.chatgpt_disconnect", defaultMessage: "Disconnect", description: "Integrations settings: button that removes the user's ChatGPT sign-in" })}
-            </Button>
-          )}
-          {waiting && (
-            <Button variant="ghost" size="sm" isPending={stopping} onPress={() => stop()}>{intl.formatMessage({ id: "web.routes.integrations.cancel", defaultMessage: "Cancel", description: "Integrations settings: button that closes the Linear API key form" })}</Button>
-          )}
-          {(start.error || disconnectError) && <div className="w-full text-xs text-danger">{errorTextIntl(intl, start.error ?? disconnectError)}</div>}
-        </div>
+        {(!shared || connected) && <ChatGPTSignIn connected={connected} start={Assistant.chatgptLogin} stop={Assistant.chatgptLogout} />}
       </Card.Content>
     </Card>
   );

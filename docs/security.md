@@ -660,19 +660,23 @@ toward other targets the user may change, under the same approvals.
 
 ## Assistant credentials and project instructions
 
-Enable the assistant in **Admin settings → AI assistant**. For personal use,
-choose **Settings → Integrations → Sign in with ChatGPT** and complete device
-authorization. The Codex CLI stores the resulting credentials in
-`/data/codex/<user-id>/auth.json`. Protect the API volume and its backups.
-Disconnecting removes the local login. Stop active GPT chats first.
+In **Admin settings → AI assistant**, an administrator with `config:manage`
+can choose **Sign in with ChatGPT** and complete device authorization.
+Once authorized, this account takes priority for all GPT users, including
+those with personal connections. All GPT requests count against that account.
+Use only an account authorized for this use. The Codex CLI stores the login
+in `/data/codex/shared/auth.json`. Protect the API volume and its backups.
 
-An admin with `config:manage` can configure a workspace Codex access token
-in the assistant settings. The API stores it in the labelled
-`gameplane-ai-codex` Secret, separately from Claude credentials.
-GPT requests use the caller's personal connection first. Without one,
-the workspace token applies to every enabled user. Model availability and
-usage limits depend on the connected account. Changing providers sends
-recent conversation context, including tool results, to the selected provider.
+Without a shared sign-in, GPT requests use the caller's personal connection
+from **Settings → Integrations → Sign in with ChatGPT** stored in
+`/data/codex/<user-id>/auth.json`. Otherwise they use the administrator's
+Codex access token from the labelled `gameplane-ai-codex` Secret.
+Disconnecting a shared sign-in removes only that login and restores this
+selection order. Stop active GPT chats before disconnecting.
+
+Model availability and usage limits depend on the connected account.
+Changing providers sends recent conversation context, including tool results,
+to the selected provider.
 
 Codex runs with environment access disabled. Gameplane tools use the
 signed-in user's session, permission mode and approval gates. The API

@@ -30,8 +30,20 @@ var serverEntries = []Entry{
 		Status:      http.StatusConflict,
 	},
 	{
+		ID:          "server.ai.shared_connected",
+		English:     "A shared ChatGPT account is already connected. Disconnect it first.",
+		Description: "Assistant error when an administrator tries to replace a shared ChatGPT login.",
+		Status:      http.StatusConflict,
+	},
+	{
+		ID:          "server.ai.shared_pending",
+		English:     "Another administrator is already connecting a shared ChatGPT account.",
+		Description: "Assistant error when a second administrator requests a pending device code.",
+		Status:      http.StatusConflict,
+	},
+	{
 		ID:          "server.ai.codex_active",
-		English:     "Stop your active GPT conversations before disconnecting ChatGPT.",
+		English:     "Stop active GPT conversations before disconnecting ChatGPT.",
 		Description: "Assistant error when the user tries to disconnect while Codex is active.",
 		Status:      http.StatusConflict,
 	},
