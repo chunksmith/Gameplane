@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,18 +24,6 @@ import (
 	gameplanev1alpha1 "github.com/GameplanePanel/gameplane/operator/api/v1alpha1"
 )
 
-// Deleting a restic-strategy Backup must not orphan its snapshot in the
-// repository. BackupSnapshotFinalizer holds the Backup until a one-shot
-// `restic forget <id> --prune` Job has run (or the operator has given up, see
-// maxSnapshotForgetWait), so every delete path — kubectl, the API, a
-// BackupSchedule's retention trim, owner-reference GC of a GameServer's
-// auto-schedule — cleans up the repository the same way.
-
-// annoSnapshotForgetStartedAt records when finalizeSnapshot first started
-// working on a deleting Backup. The whole stage (waiting out the Backup's own
-// Job, a Restore that pins the snapshot, the forget Job itself) is bounded by
-// maxSnapshotForgetWait measured from this timestamp, and the annotation
-// survives operator restarts.
 const annoSnapshotForgetStartedAt = "backup.gameplane.local/forget-started-at"
 
 // conditionSnapshotForgotten is the Backup condition finalizeSnapshot writes
@@ -42,13 +31,7 @@ const annoSnapshotForgetStartedAt = "backup.gameplane.local/forget-started-at"
 // operator gave up and left it in the repository.
 const conditionSnapshotForgotten = "SnapshotForgotten"
 
-// maxSnapshotForgetWait bounds how long a deleting Backup may be held by
-// BackupSnapshotFinalizer. It is deliberately longer than the forget Job's own
-// deadline (forgetJobDeadlineSeconds) so a Job that fails normally is reported
-// as such, while a vanished Job or an image that can never be pulled still
-// releases the Backup. Past it, the finalizer is released with a Warning event
-// and the snapshot stays in the repository.
-const maxSnapshotForgetWait = 2*time.Hour + 15*time.Minute
+const maxSnapshotForgetWait = 24 * time.Hour
 
 const (
 	// forgetJobBackoffLimit and forgetJobDeadlineSeconds bound one forget Job:
@@ -58,20 +41,18 @@ const (
 
 	DefaultForgetJobMemoryLimit = "8Gi"
 
-	// forgetJobSuffix is appended to the Backup name to name its forget Job.
 	forgetJobSuffix = "-forget"
 	// maxForgetJobNameLen keeps the Job name (and the job-name pod label derived
 	// from it) well inside the 63-character label limit.
 	maxForgetJobNameLen = 56
-	// forgetBackupLabel names the Backup a forget Job and its pod belong to.
-	forgetBackupLabel = "gameplane.local/backup"
+	forgetJobLabel      = "gameplane.local/forget-job"
 	// forgetSnapshotIDEnv carries the snapshot id into the forget container, so
 	// the id is never interpolated into the shell script.
 	forgetSnapshotIDEnv = "FORGET_SNAPSHOT_ID"
 
 	// Requeue intervals for the three things finalizeSnapshot can wait on.
 	forgetBackupJobPollInterval = 5 * time.Second
-	forgetJobPollInterval       = 10 * time.Second
+	forgetJobPollInterval       = 5 * time.Second
 	forgetRestorePollInterval   = 15 * time.Second
 )
 
@@ -81,23 +62,6 @@ const (
 // from restic's own output; this is the defense against ever handing anything
 // else to a command that deletes repository data.
 var snapshotIDPattern = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
-
-// forgetScript is the forget container's shell script.
-//
-//   - `restic unlock` removes only stale locks (restic's own staleness rule), so
-//     a lock left behind by a crashed backup does not wedge the forget.
-//   - `--retry-lock 1h` makes forget wait for other repository users (a
-//     running backup, another Backup's forget) instead of failing at once.
-//   - A snapshot that is already gone (forgotten by hand, or by another pruner)
-//     counts as success: the goal state, "snapshot absent", already holds.
-const forgetScript = `set -u
-restic unlock || true
-out=$(restic forget "$` + forgetSnapshotIDEnv + `" --prune --max-unused unlimited --retry-lock ` + resticRetryLock + ` ` + resticStuckRequestTimeout + ` 2>&1); rc=$?
-echo "$out"
-[ "$rc" -eq 0 ] && exit 0
-echo "$out" | grep -qiE 'no matching ID|could not find snapshot|id not found' && exit 0
-exit "$rc"
-`
 
 // wantsSnapshotFinalizer reports whether b owns (or may come to own) a snapshot
 // in a restic repository and so needs BackupSnapshotFinalizer. Volume-snapshot
@@ -127,13 +91,6 @@ func (r *BackupReconciler) finalizeDelete(ctx context.Context, b *gameplanev1alp
 	return r.finalizeSnapshot(ctx, b)
 }
 
-// finalizeSnapshot is stage 2 of finalizeDelete: it removes the Backup's
-// restic snapshot from the repository by running a one-shot forget Job, then
-// releases BackupSnapshotFinalizer. It never blocks a delete forever: every
-// wait is bounded by maxSnapshotForgetWait, and when the repository cannot be
-// reached (Secret gone, namespace terminating, Job failed, deadline passed)
-// the finalizer is released with a Warning event and the snapshot is left in
-// place for the administrator to remove.
 func (r *BackupReconciler) finalizeSnapshot(ctx context.Context, b *gameplanev1alpha1.Backup) (ctrl.Result, error) {
 	// Nothing was ever written to a restic repository.
 	if b.Spec.Strategy == "volume-snapshot" || b.Spec.RepoRef == nil {
@@ -173,8 +130,6 @@ func (r *BackupReconciler) finalizeSnapshot(ctx context.Context, b *gameplanev1a
 		return r.releaseSnapshotFinalizer(ctx, b)
 	}
 
-	// `forget --prune` takes the repository's exclusive lock and rewrites packs;
-	// running it under an in-flight Restore of the same snapshot could break it.
 	pinned, err := r.pinnedByRestore(ctx, b)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -185,7 +140,7 @@ func (r *BackupReconciler) finalizeSnapshot(ctx context.Context, b *gameplanev1a
 
 	secretName := b.Spec.RepoRef.Name
 	var repoSecret corev1.Secret
-	if err := r.Get(ctx, types.NamespacedName{Namespace: b.Namespace, Name: secretName}, &repoSecret); err != nil {
+	if err := r.backupAPIReader().Get(ctx, types.NamespacedName{Namespace: b.Namespace, Name: secretName}, &repoSecret); err != nil {
 		if apierrors.IsNotFound(err) {
 			return r.abandonSnapshotForget(ctx, b, fmt.Sprintf("repo Secret %q not found", secretName))
 		}
@@ -196,49 +151,136 @@ func (r *BackupReconciler) finalizeSnapshot(ctx context.Context, b *gameplanev1a
 			secretName, strings.Join(missing, ", ")))
 	}
 
-	return r.runForgetJob(ctx, b)
+	return r.runForgetJob(ctx, b, &repoSecret)
 }
 
-// runForgetJob creates (or finds) the Backup's forget Job and acts on its
-// outcome: success releases the finalizer, a permanent failure abandons the
-// forget, anything else requeues.
-func (r *BackupReconciler) runForgetJob(ctx context.Context, b *gameplanev1alpha1.Backup) (ctrl.Result, error) {
-	job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: forgetJobName(b.Name), Namespace: b.Namespace}}
-	if _, err := controllerutil.CreateOrUpdate(ctx, r.Client, job, func() error {
-		if job.CreationTimestamp.IsZero() {
-			backoff := forgetJobBackoffLimit
-			deadline := forgetJobDeadlineSeconds
-			job.Spec.BackoffLimit = &backoff
-			job.Spec.ActiveDeadlineSeconds = &deadline
-			job.Spec.TTLSecondsAfterFinished = ptr.To(finishedJobTTLSeconds)
-			job.Labels = map[string]string{forgetBackupLabel: b.Name}
-			// The pod label is what the chart's allow-backup-restore-egress
-			// NetworkPolicy selects on; without it the pod cannot reach the repo.
-			job.Spec.Template.Labels = map[string]string{
-				backupRestoreJobLabel: backupRestoreJobValue,
-				forgetBackupLabel:     b.Name,
+func (r *BackupReconciler) runForgetJob(ctx context.Context, b *gameplanev1alpha1.Backup, secret *corev1.Secret) (ctrl.Result, error) {
+	poll := ctrl.Result{RequeueAfter: forgetJobPollInterval}
+	key := types.NamespacedName{Namespace: b.Namespace, Name: forgetJobName("gp-" + secret.Name)}
+	var job batchv1.Job
+	err := r.backupAPIReader().Get(ctx, key, &job)
+	if apierrors.IsNotFound(err) {
+		ids, err := r.forgetBatch(ctx, b)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		if len(ids) == 0 {
+			return poll, nil
+		}
+		job.Name, job.Namespace = key.Name, key.Namespace
+		job.Labels = map[string]string{forgetJobLabel: job.Name}
+		job.Spec.BackoffLimit = ptr.To(forgetJobBackoffLimit)
+		job.Spec.ActiveDeadlineSeconds = ptr.To(forgetJobDeadlineSeconds)
+		job.Spec.TTLSecondsAfterFinished = ptr.To(finishedJobTTLSeconds)
+		job.Spec.Template.Labels = map[string]string{
+			backupRestoreJobLabel: backupRestoreJobValue,
+			forgetJobLabel:        job.Name,
+		}
+		job.Spec.Template.Spec = r.maintenancePod(secret.Name, forgetScript)
+		env := &job.Spec.Template.Spec.Containers[0].Env
+		*env = append(*env, corev1.EnvVar{Name: forgetSnapshotIDEnv, Value: strings.Join(ids, " ")})
+		if err := controllerutil.SetControllerReference(secret, &job, r.Scheme, controllerutil.WithBlockOwnerDeletion(false)); err != nil {
+			return ctrl.Result{}, fmt.Errorf("set forget job owner: %w", err)
+		}
+		if err := r.Create(ctx, &job); err != nil && !apierrors.IsAlreadyExists(err) {
+			if apierrors.HasStatusCause(err, corev1.NamespaceTerminatingCause) {
+				return r.abandonSnapshotForget(ctx, b, "namespace is terminating")
 			}
-			job.Spec.Template.Spec = r.buildForgetPodSpec(b)
+			return ctrl.Result{}, fmt.Errorf("create snapshot forget job: %w", err)
 		}
-		return controllerutil.SetControllerReference(b, job, r.Scheme)
-	}); err != nil {
-		switch {
-		case apierrors.HasStatusCause(err, corev1.NamespaceTerminatingCause):
-			return r.abandonSnapshotForget(ctx, b, "namespace is terminating")
-		case apierrors.IsAlreadyExists(err):
-			// The cache has not seen the Job we (or a previous pass) created yet.
-			return ctrl.Result{RequeueAfter: 2 * time.Second}, nil
-		}
-		return ctrl.Result{}, fmt.Errorf("create snapshot forget job: %w", err)
+		return poll, nil
 	}
-
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("get snapshot forget job: %w", err)
+	}
+	if !metav1.IsControlledBy(&job, secret) || job.Labels[forgetJobLabel] != key.Name {
+		return ctrl.Result{}, fmt.Errorf("unrelated job occupies %s", key)
+	}
+	if !job.DeletionTimestamp.IsZero() {
+		return poll, nil
+	}
 	switch {
 	case job.Status.Succeeded > 0:
-		return r.snapshotForgotten(ctx, b)
-	case jobPermanentlyFailed(job):
-		return r.abandonSnapshotForget(ctx, b, "forget job failed: "+jobFailureMessage(job))
+		ids := forgetJobIDs(&job)
+		if slices.Contains(ids, b.Status.SnapshotID) {
+			return r.snapshotForgotten(ctx, b)
+		}
+		var backups gameplanev1alpha1.BackupList
+		if err := r.backupAPIReader().List(ctx, &backups, client.InNamespace(b.Namespace)); err != nil {
+			return ctrl.Result{}, fmt.Errorf("list outstanding forgets: %w", err)
+		}
+		for i := range backups.Items {
+			other := &backups.Items[i]
+			if pendingForget(other, secret.Name) && slices.Contains(ids, other.Status.SnapshotID) {
+				return poll, nil
+			}
+		}
+	case jobPermanentlyFailed(&job):
+		for _, condition := range job.Status.Conditions {
+			if condition.Type == batchv1.JobFailed && condition.Status == corev1.ConditionTrue {
+				if delay := time.Until(condition.LastTransitionTime.Add(5 * time.Minute)); delay > 0 {
+					return ctrl.Result{RequeueAfter: delay}, nil
+				}
+			}
+		}
+		r.recordEvent(b, corev1.EventTypeWarning, "SnapshotForgetRetry", jobFailureMessage(&job))
+	default:
+		return poll, nil
 	}
-	return ctrl.Result{RequeueAfter: forgetJobPollInterval}, nil
+	if err := r.Delete(ctx, &job, client.Preconditions{UID: &job.UID}, client.PropagationPolicy(metav1.DeletePropagationBackground)); err != nil && !apierrors.IsNotFound(err) {
+		return ctrl.Result{}, fmt.Errorf("remove finished forget job: %w", err)
+	}
+	return poll, nil
+}
+
+func forgetJobIDs(job *batchv1.Job) []string {
+	for _, container := range job.Spec.Template.Spec.Containers {
+		for _, env := range container.Env {
+			if env.Name == forgetSnapshotIDEnv {
+				return strings.Fields(env.Value)
+			}
+		}
+	}
+	return nil
+}
+
+func pendingForget(b *gameplanev1alpha1.Backup, secret string) bool {
+	return !b.DeletionTimestamp.IsZero() && b.Spec.RepoRef != nil && b.Spec.RepoRef.Name == secret &&
+		b.Spec.Strategy != "volume-snapshot" && controllerutil.ContainsFinalizer(b, gameplanev1alpha1.BackupSnapshotFinalizer)
+}
+
+func (r *BackupReconciler) forgetBatch(ctx context.Context, b *gameplanev1alpha1.Backup) ([]string, error) {
+	var backups gameplanev1alpha1.BackupList
+	reader := r.backupAPIReader()
+	if err := reader.List(ctx, &backups, client.InNamespace(b.Namespace)); err != nil {
+		return nil, fmt.Errorf("list snapshot forget candidates: %w", err)
+	}
+	var restores gameplanev1alpha1.RestoreList
+	if err := reader.List(ctx, &restores, client.InNamespace(b.Namespace)); err != nil {
+		return nil, fmt.Errorf("list snapshot pins: %w", err)
+	}
+	var ids []string
+	for i := range backups.Items {
+		other := &backups.Items[i]
+		if !pendingForget(other, b.Spec.RepoRef.Name) || !snapshotIDPattern.MatchString(other.Status.SnapshotID) {
+			continue
+		}
+		if controllerutil.ContainsFinalizer(other, gameplanev1alpha1.BackupFinalizer) {
+			if time.Since(other.DeletionTimestamp.Time) < forgetJobPollInterval {
+				return nil, nil
+			}
+			continue
+		}
+		if other.Status.Phase != gameplanev1alpha1.BackupPhaseSucceeded && (other.UID != b.UID || other.Name != b.Name) {
+			continue
+		}
+		if !snapshotPinned(other, &restores) {
+			ids = append(ids, other.Status.SnapshotID)
+		}
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	return ids[:min(len(ids), 512)], nil
 }
 
 // snapshotForgetExpired records (on first call) when finalizeSnapshot started
@@ -313,18 +355,22 @@ func (r *BackupReconciler) pinnedByRestore(ctx context.Context, b *gameplanev1al
 	if err := r.List(ctx, &restores, client.InNamespace(b.Namespace)); err != nil {
 		return false, fmt.Errorf("list restores for snapshot forget: %w", err)
 	}
+	return snapshotPinned(b, &restores), nil
+}
+
+func snapshotPinned(b *gameplanev1alpha1.Backup, restores *gameplanev1alpha1.RestoreList) bool {
 	for i := range restores.Items {
 		rs := &restores.Items[i]
-		if rs.Status.Phase == gameplanev1alpha1.RestorePhaseSucceeded ||
+		if rs.Namespace != b.Namespace || rs.Status.Phase == gameplanev1alpha1.RestorePhaseSucceeded ||
 			rs.Status.Phase == gameplanev1alpha1.RestorePhaseFailed {
 			continue
 		}
 		if rs.Spec.BackupRef.Name == b.Name ||
 			(rs.Status.SnapshotID != "" && rs.Status.SnapshotID == b.Status.SnapshotID) {
-			return true, nil
+			return true
 		}
 	}
-	return false, nil
+	return false
 }
 
 // snapshotForgotten records a successful forget and releases the finalizer.
@@ -403,30 +449,19 @@ func jobFailureMessage(job *batchv1.Job) string {
 	return "no failure detail reported"
 }
 
-// forgetJobName names the forget Job for a Backup: "<backup>-forget", or, when
-// that would pass maxForgetJobNameLen, a truncated backup name plus a hash of
-// the full name so two long names cannot collide.
-func forgetJobName(backupName string) string {
-	name := backupName + forgetJobSuffix
+func forgetJobName(repoName string) string {
+	name := repoName + forgetJobSuffix
 	if len(name) <= maxForgetJobNameLen {
 		return name
 	}
-	sum := sha256.Sum256([]byte(backupName))
-	prefix := strings.TrimRight(backupName[:maxForgetJobNameLen-len(forgetJobSuffix)-9], "-.")
+	sum := sha256.Sum256([]byte(repoName))
+	prefix := strings.TrimRight(repoName[:maxForgetJobNameLen-len(forgetJobSuffix)-9], "-.")
 	return fmt.Sprintf("%s-%x%s", prefix, sum[:4], forgetJobSuffix)
 }
 
-// buildForgetPodSpec produces the pod for a snapshot forget. It needs only the
-// repository Secret — no PVC, GameServer or GameTemplate — so it works after
-// the Backup's server has been deleted. It runs as the same non-root user, with
-// the same locked-down container security context and restic image, as the
-// backup Job. Memory is bounded because prune can be hungry on a large repo.
-func (r *BackupReconciler) buildForgetPodSpec(b *gameplanev1alpha1.Backup) corev1.PodSpec {
+func (r *BackupReconciler) maintenancePod(secret, script string) corev1.PodSpec {
 	nonRoot := true
 	uid := int64(65532)
-
-	env := resticEnv(b.Spec.RepoRef.Name)
-	env = append(env, corev1.EnvVar{Name: forgetSnapshotIDEnv, Value: b.Status.SnapshotID})
 
 	return corev1.PodSpec{
 		RestartPolicy: corev1.RestartPolicyNever,
@@ -440,8 +475,8 @@ func (r *BackupReconciler) buildForgetPodSpec(b *gameplanev1alpha1.Backup) corev
 			Name:    "restic",
 			Image:   resticImageOrDefault(r.ResticImage),
 			Command: []string{"/bin/sh", "-c"},
-			Args:    []string{forgetScript},
-			Env:     env,
+			Args:    []string{script},
+			Env:     resticEnv(secret),
 			Resources: corev1.ResourceRequirements{
 				Requests: corev1.ResourceList{
 					corev1.ResourceCPU:    resource.MustParse("50m"),

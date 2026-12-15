@@ -188,32 +188,25 @@ garbage collection of a deleted GameServer's auto-schedule.
   before the finalizer existed). Volume-snapshot Backups need none: their
   `VolumeSnapshot` is garbage-collected through its owner reference. A Backup
   that is Failed, or has no recorded `status.snapshotID`, is released at once.
-- **Forget Job.** On delete the operator runs a one-shot Job
-  `<backup>-forget` that executes `restic forget <snapshotID> --prune` with
-  the same repo Secret, restic image and locked-down security context as the
-  backup Job. It needs no PVC, GameServer or GameTemplate, so it still works
-  after the server is gone. The Job has a backoff limit of 3, a 2-hour
-  deadline and an 8Gi memory limit (`operator.forgetJobMemoryLimit`), and waits up to 10 minutes for the repository lock
-  (`--retry-lock`); backup and restore Jobs use the same `--retry-lock` so neither
-  fails while a forget is pruning. A snapshot that is already gone counts as
-  success. The Backup stays `Terminating` for the duration (seconds to minutes),
-  then goes; the outcome is recorded as a `SnapshotForgotten` condition and a
-  `SnapshotForgotten` event.
-- **Ordering.** The unquiesce finalizer runs first (a frozen game world is
-  worse than an orphaned snapshot). A Backup deleted while its own Job is
-  running has that Job deleted, and its pods awaited, before anything is
-  forgotten; if no snapshot id had been recorded by then, the Backup is released
-  with a `SnapshotForgetSkipped` warning and any snapshot it wrote is left in
-  place. The forget also waits while a non-terminal `Restore` uses the Backup (by
-  reference or by pinned snapshot id), since `forget --prune` takes the
-  repository's exclusive lock.
-- **Never blocks forever.** The whole stage is capped at 45 minutes, measured
-  from the `backup.gameplane.local/forget-started-at` annotation. When the repo
-  Secret is gone, its keys are missing, the namespace is terminating, the Job
-  fails, or the cap passes, the finalizer is released with a
-  `SnapshotForgetAbandoned` warning naming the snapshot, and
-  `SnapshotForgotten=False` is recorded. The snapshot then stays in the
-  repository and can be removed by hand with `restic forget <id> --prune`.
+- **Ordering.** The operator unquiesces the game world and drains in-flight
+  backup workers first. It skips snapshots pinned by an active Restore, by
+  Backup name or snapshot ID. A missing or invalid ID can trigger a
+  `SnapshotForgetSkipped` warning.
+- **Batch deletion.** A single Job per namespace and repository Secret runs
+  `restic forget` for up to 512 eligible snapshot IDs. It lists the remaining
+  snapshots to verify removal. A successful Job releases only the Backups
+  whose IDs it processed. New arrivals wait for the next batch.
+- **Retries.** Each Job has a two-hour deadline and three pod retries.
+  The operator keeps the finalizers and retries a failed batch after five
+  minutes. After 24 hours, or if credentials are missing or the namespace
+  is terminating, it releases the Backup with a `SnapshotForgetAbandoned`
+  warning. Check the named snapshot in the repository before removing it manually.
+- **Space reclamation.** At 06:00 UTC the operator starts a separate
+  `restic prune --max-repack-size 512G` Job for each idle repository with a
+  successful Backup. It skips repositories with active backups, deletions
+  or restores. A skipped run waits for the next day. Both maintenance Jobs use
+  the configured restic image, repository Secret and `operator.forgetJobMemoryLimit`
+  without mounting game data. Prune has a two-hour deadline.
 - **Caveats.** A repository that cannot be pruned with the Secret's credentials
   (for example an append-only rest-server) cannot be cleaned up this way; every
   delete there ends in the abandoned path, so prune it externally. Snapshots of

@@ -21,7 +21,7 @@ func TestResticJobsCarryOptionalS3Credentials(t *testing.T) {
 
 	backupSpec := (&BackupReconciler{}).buildBackupPodSpec(backup, tmpl, "smp-data")
 	restoreSpec := (&RestoreReconciler{}).buildRestorePodSpec(restore, backup, tmpl, "smp-data")
-	forgetSpec := (&BackupReconciler{}).buildForgetPodSpec(backup)
+	forgetSpec := (&BackupReconciler{}).maintenancePod(backup.Spec.RepoRef.Name, forgetScript)
 
 	var containers []corev1.Container
 	for _, spec := range []corev1.PodSpec{backupSpec, restoreSpec, forgetSpec} {

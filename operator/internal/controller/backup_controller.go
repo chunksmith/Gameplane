@@ -25,6 +25,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/manager"
 	"sigs.k8s.io/controller-runtime/pkg/recorder"
 
 	gameplanev1alpha1 "github.com/GameplanePanel/gameplane/operator/api/v1alpha1"
@@ -1102,6 +1103,9 @@ func (r *BackupReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	} else {
 		mgr.GetLogger().Info("VolumeSnapshot CRD not present; skipping its watch " +
 			"(volume-snapshot backups unavailable; restic backups unaffected)")
+	}
+	if err := mgr.Add(manager.RunnableFunc(r.runDailyPrune)); err != nil {
+		return fmt.Errorf("register daily restic prune: %w", err)
 	}
 	return b.Complete(r)
 }

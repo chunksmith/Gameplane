@@ -282,7 +282,7 @@ func TestFinalizeSnapshot_ReleasesWithoutJob(t *testing.T) {
 			if _, ok := getForgetBackup(t, r); ok {
 				t.Error("backup still present, want it released")
 			}
-			if _, ok := getJobNamed(t, r, "b1-forget"); ok {
+			if _, ok := getJobNamed(t, r, "gp-repo-forget"); ok {
 				t.Error("forget job created, want none")
 			}
 			evs := takeEvents(rec)
@@ -317,7 +317,7 @@ func TestFinalizeSnapshot_CreatesForgetJob(t *testing.T) {
 		t.Error("forget-started-at annotation missing")
 	}
 
-	job, ok := getJobNamed(t, r, "b1-forget")
+	job, ok := getJobNamed(t, r, "gp-repo-forget")
 	if !ok {
 		t.Fatal("forget job not created")
 	}
@@ -330,17 +330,17 @@ func TestFinalizeSnapshot_CreatesForgetJob(t *testing.T) {
 	if v := job.Spec.Template.Labels[backupRestoreJobLabel]; v != backupRestoreJobValue {
 		t.Errorf("pod label %s = %q, want %q", backupRestoreJobLabel, v, backupRestoreJobValue)
 	}
-	if v := job.Spec.Template.Labels[forgetBackupLabel]; v != "b1" {
-		t.Errorf("pod label %s = %q, want b1", forgetBackupLabel, v)
+	if v := job.Spec.Template.Labels[forgetJobLabel]; v != job.Name {
+		t.Errorf("pod label %s = %q, want gp-repo-forget", forgetJobLabel, v)
 	}
 	owned := false
 	for _, ref := range job.OwnerReferences {
-		if ref.Kind == "Backup" && ref.Name == "b1" && ref.Controller != nil && *ref.Controller {
+		if ref.Kind == "Secret" && ref.Name == "repo" && ref.Controller != nil && *ref.Controller {
 			owned = true
 		}
 	}
 	if !owned {
-		t.Errorf("ownerReferences = %+v, want a controller ref to Backup b1", job.OwnerReferences)
+		t.Errorf("ownerReferences = %+v, want a controller ref to Secret repo", job.OwnerReferences)
 	}
 
 	ps := job.Spec.Template.Spec
@@ -368,7 +368,7 @@ func TestFinalizeSnapshot_CreatesForgetJob(t *testing.T) {
 	if len(c.Args) != 1 || c.Args[0] != forgetScript {
 		t.Errorf("args = %v, want the forget script", c.Args)
 	}
-	if !strings.Contains(forgetScript, `restic forget "$FORGET_SNAPSHOT_ID" --prune --max-unused unlimited --retry-lock `+resticRetryLock) {
+	if !strings.Contains(forgetScript, "restic forget") || strings.Contains(forgetScript, "--prune") {
 		t.Errorf("forget script does not run restic forget on the env var: %s", forgetScript)
 	}
 	if got := c.Resources.Limits[corev1.ResourceMemory]; got.String() != DefaultForgetJobMemoryLimit {
@@ -398,17 +398,17 @@ func TestFinalizeSnapshot_CreatesForgetJob(t *testing.T) {
 
 func TestFinalizeSnapshot_JobOutcomes(t *testing.T) {
 	failedJob := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: "b1-forget", Namespace: "ns"},
+		ObjectMeta: metav1.ObjectMeta{Name: "gp-repo-forget", Namespace: "ns"},
 		Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{
 			Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Message: "BackoffLimitExceeded",
 		}}},
 	}
 	succeededJob := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: "b1-forget", Namespace: "ns"},
+		ObjectMeta: metav1.ObjectMeta{Name: "gp-repo-forget", Namespace: "ns"},
 		Status:     batchv1.JobStatus{Succeeded: 1},
 	}
 	runningJob := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: "b1-forget", Namespace: "ns"},
+		ObjectMeta: metav1.ObjectMeta{Name: "gp-repo-forget", Namespace: "ns"},
 		Status:     batchv1.JobStatus{Active: 1},
 	}
 
@@ -420,12 +420,19 @@ func TestFinalizeSnapshot_JobOutcomes(t *testing.T) {
 		wantInEvent  string
 	}{
 		{"succeeded", succeededJob, true, "Normal SnapshotForgotten", forgetTestSnapshotID},
-		{"failed", failedJob, true, "Warning SnapshotForgetAbandoned", "BackoffLimitExceeded"},
+		{"failed", failedJob, false, "Warning SnapshotForgetRetry", "BackoffLimitExceeded"},
 		{"running", runningJob, false, "", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			r, rec := newForgetReconciler(t, forgetBackup(), forgetRepoSecret(), tc.job.DeepCopy())
+			secret := forgetRepoSecret()
+			job := tc.job.DeepCopy()
+			job.Labels = map[string]string{forgetJobLabel: job.Name}
+			job.Spec.Template.Spec.Containers = []corev1.Container{{Env: []corev1.EnvVar{{Name: forgetSnapshotIDEnv, Value: forgetTestSnapshotID}}}}
+			if err := controllerutil.SetControllerReference(secret, job, scrapeScheme(t)); err != nil {
+				t.Fatal(err)
+			}
+			r, rec := newForgetReconciler(t, forgetBackup(), secret, job)
 
 			res, err := r.Reconcile(context.Background(), forgetRequest())
 			if err != nil {
@@ -482,7 +489,7 @@ func TestFinalizeSnapshot_AbandonsWhenRepoSecretUnusable(t *testing.T) {
 			if _, ok := getForgetBackup(t, r); ok {
 				t.Error("backup still present, want it released")
 			}
-			if _, ok := getJobNamed(t, r, "b1-forget"); ok {
+			if _, ok := getJobNamed(t, r, "gp-repo-forget"); ok {
 				t.Error("forget job created, want none")
 			}
 			if evs := takeEvents(rec); !hasEventPrefix(evs, "Warning SnapshotForgetAbandoned") {
@@ -507,7 +514,7 @@ func TestFinalizeSnapshot_AbandonsAfterMaxWait(t *testing.T) {
 			b := forgetBackup()
 			b.Annotations = map[string]string{annoSnapshotForgetStartedAt: tc.start}
 			running := &batchv1.Job{
-				ObjectMeta: metav1.ObjectMeta{Name: "b1-forget", Namespace: "ns"},
+				ObjectMeta: metav1.ObjectMeta{Name: "gp-repo-forget", Namespace: "ns"},
 				Status:     batchv1.JobStatus{Active: 1},
 			}
 			r, rec := newForgetReconciler(t, b, forgetRepoSecret(), running)
@@ -539,7 +546,7 @@ func TestFinalizeSnapshot_WithinMaxWaitKeepsWaiting(t *testing.T) {
 	if _, ok := getForgetBackup(t, r); !ok {
 		t.Error("backup released within the wait cap")
 	}
-	if _, ok := getJobNamed(t, r, "b1-forget"); !ok {
+	if _, ok := getJobNamed(t, r, "gp-repo-forget"); !ok {
 		t.Error("forget job not created")
 	}
 }
@@ -578,7 +585,7 @@ func TestFinalizeSnapshot_WaitsForPinningRestore(t *testing.T) {
 			if res.RequeueAfter != forgetRestorePollInterval {
 				t.Errorf("RequeueAfter = %s, want %s", res.RequeueAfter, forgetRestorePollInterval)
 			}
-			if _, ok := getJobNamed(t, r, "b1-forget"); ok {
+			if _, ok := getJobNamed(t, r, "gp-repo-forget"); ok {
 				t.Fatal("forget job created while a Restore is in flight")
 			}
 			if _, ok := getForgetBackup(t, r); !ok {
@@ -597,7 +604,7 @@ func TestFinalizeSnapshot_WaitsForPinningRestore(t *testing.T) {
 			if _, err := r.Reconcile(context.Background(), forgetRequest()); err != nil {
 				t.Fatalf("reconcile: %v", err)
 			}
-			if _, ok := getJobNamed(t, r, "b1-forget"); !ok {
+			if _, ok := getJobNamed(t, r, "gp-repo-forget"); !ok {
 				t.Error("forget job not created after the Restore finished")
 			}
 		})
@@ -629,7 +636,7 @@ func TestFinalizeSnapshot_DeletesInFlightBackupJob(t *testing.T) {
 	if _, ok := getForgetBackup(t, r); !ok {
 		t.Fatal("backup released while its own job was still being cleared")
 	}
-	if _, ok := getJobNamed(t, r, "b1-forget"); ok {
+	if _, ok := getJobNamed(t, r, "gp-repo-forget"); ok {
 		t.Error("forget job created before the backup job was gone")
 	}
 
@@ -722,7 +729,7 @@ func TestFinalizeDelete_UnquiesceRunsBeforeSnapshotStage(t *testing.T) {
 	if !ok || len(got.Finalizers) != 2 {
 		t.Fatalf("finalizers = %v, want both held while unquiesce is failing", got)
 	}
-	if _, ok := getJobNamed(t, r, "b1-forget"); ok {
+	if _, ok := getJobNamed(t, r, "gp-repo-forget"); ok {
 		t.Fatal("forget job created before the world was unquiesced")
 	}
 
@@ -742,7 +749,7 @@ func TestFinalizeDelete_UnquiesceRunsBeforeSnapshotStage(t *testing.T) {
 	if len(got.Finalizers) != 1 || got.Finalizers[0] != gameplanev1alpha1.BackupSnapshotFinalizer {
 		t.Errorf("finalizers = %v, want only the snapshot finalizer", got.Finalizers)
 	}
-	if _, ok := getJobNamed(t, r, "b1-forget"); !ok {
+	if _, ok := getJobNamed(t, r, "gp-repo-forget"); !ok {
 		t.Error("forget job not created once the world was unquiesced")
 	}
 }
@@ -783,5 +790,63 @@ func TestSnapshotIDPattern(t *testing.T) {
 		if snapshotIDPattern.MatchString(id) {
 			t.Errorf("snapshotIDPattern accepts %q, want reject", id)
 		}
+	}
+}
+
+func TestForgetBatchScopeAndCompletion(t *testing.T) {
+	ctx := t.Context()
+	first := forgetBackup()
+	candidate := func(name, id string) *gameplanev1alpha1.Backup {
+		backup := forgetBackup()
+		backup.Name, backup.Status.SnapshotID = name, id
+		return backup
+	}
+	second := candidate("second", "01234567")
+	other := candidate("other", "11111111")
+	other.Spec.RepoRef.Name = "another-repo"
+	kept := candidate("kept", "22222222")
+	kept.DeletionTimestamp = nil
+	pinned := candidate("pinned", "33333333")
+	restore := pruneRestore("ns", "restore", pinned.Name, gameplanev1alpha1.RestorePhaseRunning)
+	running := candidate("running", "44444444")
+	running.Status.Phase = gameplanev1alpha1.BackupPhaseRunning
+	reconciler, _ := newForgetReconciler(t, first, second, other, kept, pinned, restore, running,
+		candidate("invalid", "--prune"), forgetRepoSecret())
+	reconcile := func(backup *gameplanev1alpha1.Backup) {
+		t.Helper()
+		if _, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(backup)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reconcile(first)
+	reconcile(second)
+	job, found := getJobNamed(t, reconciler, "gp-repo-forget")
+	if !found || strings.Join(forgetJobIDs(job), " ") != "01234567 deadbeef" {
+		t.Fatalf("unexpected forget batch: %v", job)
+	}
+	job.Status.Succeeded = 1
+	if err := reconciler.Status().Update(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	reconcile(first)
+	reconcile(second)
+	for _, backup := range []*gameplanev1alpha1.Backup{first, second} {
+		if err := reconciler.Get(ctx, client.ObjectKeyFromObject(backup), &gameplanev1alpha1.Backup{}); !apierrors.IsNotFound(err) {
+			t.Fatalf("backup %s should be released: %v", backup.Name, err)
+		}
+	}
+	late := candidate("late", "55555555")
+	late.DeletionTimestamp = nil
+	if err := reconciler.Create(ctx, late); err != nil {
+		t.Fatal(err)
+	}
+	if err := reconciler.Delete(ctx, late); err != nil {
+		t.Fatal(err)
+	}
+	reconcile(late)
+	reconcile(late)
+	job, found = getJobNamed(t, reconciler, "gp-repo-forget")
+	if !found || strings.Join(forgetJobIDs(job), " ") != late.Status.SnapshotID {
+		t.Fatalf("stale success reused for new batch: %v", job)
 	}
 }

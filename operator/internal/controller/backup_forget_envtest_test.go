@@ -172,7 +172,7 @@ func TestBackupForget_DeleteRunsForgetJobThenReleases(t *testing.T) {
 
 	var job *batchv1.Job
 	eventually(t, func() (bool, string) {
-		j, ok := getJob(t, ns, "smp-forget-forget")
+		j, ok := getJob(t, ns, "gp-repo-forget")
 		job = j
 		return ok, "forget job not yet created"
 	})
@@ -221,7 +221,7 @@ func TestBackupForget_DeleteRunsForgetJobThenReleases(t *testing.T) {
 		t.Error("backup has no deletionTimestamp")
 	}
 
-	patchJobStatus(t, ns, "smp-forget-forget", func(s *batchv1.JobStatus) {
+	patchJobStatus(t, ns, "gp-repo-forget", func(s *batchv1.JobStatus) {
 		now := metav1.Now()
 		s.Succeeded = 1
 		s.StartTime = &now
@@ -231,22 +231,33 @@ func TestBackupForget_DeleteRunsForgetJobThenReleases(t *testing.T) {
 	waitEventPrefix(t, rec, "Normal SnapshotForgotten")
 }
 
-// A forget Job that fails for good must not wedge the delete: the Backup is
-// released with a SnapshotForgetAbandoned warning.
-func TestBackupForget_FailedJobReleasesWithWarning(t *testing.T) {
+func TestBackupForget_FailedJobRetriesBeforeRelease(t *testing.T) {
 	ns, rec := startForgetFixture(t, "smp-forgetfail", "deadbeef")
 	deleteBackupObject(t, ns, "smp-forgetfail")
-
+	var failed *batchv1.Job
 	eventually(t, func() (bool, string) {
-		_, ok := getJob(t, ns, "smp-forgetfail-forget")
+		job, ok := getJob(t, ns, "gp-repo-forget")
+		failed = job
 		return ok, "forget job not yet created"
 	})
-	patchJobStatus(t, ns, "smp-forgetfail-forget", func(s *batchv1.JobStatus) {
-		s.Failed = 1
+	past := metav1.NewTime(time.Now().Add(-10 * time.Minute))
+	failed.Status = batchv1.JobStatus{Failed: 1, StartTime: &past, Conditions: []batchv1.JobCondition{
+		{Type: batchv1.JobFailureTarget, Status: corev1.ConditionTrue, LastTransitionTime: past},
+		{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, LastTransitionTime: past},
+	}}
+	if err := k8sClient.Status().Update(context.Background(), failed); err != nil {
+		t.Fatal(err)
+	}
+	waitEventPrefix(t, rec, "Warning SnapshotForgetRetry")
+	eventuallyWith(t, 20*time.Second, func() (bool, string) {
+		job, ok := getJob(t, ns, "gp-repo-forget")
+		return ok && job.UID != failed.UID, "failed job not replaced"
 	})
-
+	if backupGone(t, ns, "smp-forgetfail") {
+		t.Fatal("backup released before retry completed")
+	}
+	patchJobStatus(t, ns, "gp-repo-forget", func(status *batchv1.JobStatus) { status.Succeeded = 1 })
 	waitBackupGone(t, ns, "smp-forgetfail")
-	waitEventPrefix(t, rec, "Warning SnapshotForgetAbandoned")
 }
 
 // Past the hard cap the Backup is released even though no Job made progress.
@@ -268,7 +279,7 @@ func TestBackupForget_ReleasesAfterHardCap(t *testing.T) {
 
 	waitBackupGone(t, ns, "smp-forgetcap")
 	waitEventPrefix(t, rec, "Warning SnapshotForgetAbandoned")
-	if _, ok := getJob(t, ns, "smp-forgetcap-forget"); ok {
+	if _, ok := getJob(t, ns, "gp-repo-forget"); ok {
 		t.Error("forget job created for a Backup past the hard cap")
 	}
 }
@@ -286,7 +297,7 @@ func TestBackupForget_MissingRepoSecretReleasesWithoutJob(t *testing.T) {
 
 	waitBackupGone(t, ns, "smp-forgetnosecret")
 	waitEventPrefix(t, rec, "Warning SnapshotForgetAbandoned")
-	if _, ok := getJob(t, ns, "smp-forgetnosecret-forget"); ok {
+	if _, ok := getJob(t, ns, "gp-repo-forget"); ok {
 		t.Error("forget job created although the repo Secret is gone")
 	}
 }
@@ -298,7 +309,7 @@ func TestBackupForget_MalformedSnapshotIDReleasesWithoutJob(t *testing.T) {
 
 	waitBackupGone(t, ns, "smp-forgetbadid")
 	waitEventPrefix(t, rec, "Warning SnapshotForgetSkipped")
-	if _, ok := getJob(t, ns, "smp-forgetbadid-forget"); ok {
+	if _, ok := getJob(t, ns, "gp-repo-forget"); ok {
 		t.Error("forget job created for a malformed snapshot id")
 	}
 }
@@ -313,7 +324,7 @@ func TestBackupForget_WaitsForInFlightRestore(t *testing.T) {
 	deleteBackupObject(t, ns, "smp-forgetpinned")
 
 	consistently(t, 3*time.Second, func() (bool, string) {
-		if _, ok := getJob(t, ns, "smp-forgetpinned-forget"); ok {
+		if _, ok := getJob(t, ns, "gp-repo-forget"); ok {
 			return false, "forget job created while a Restore is in flight"
 		}
 		if backupGone(t, ns, "smp-forgetpinned") {
@@ -332,7 +343,7 @@ func TestBackupForget_WaitsForInFlightRestore(t *testing.T) {
 	}
 
 	eventuallyWith(t, 2*forgetRestorePollInterval+10*time.Second, func() (bool, string) {
-		_, ok := getJob(t, ns, "smp-forgetpinned-forget")
+		_, ok := getJob(t, ns, "gp-repo-forget")
 		return ok, "forget job not created after the Restore finished"
 	})
 }
