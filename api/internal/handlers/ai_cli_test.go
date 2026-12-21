@@ -225,7 +225,7 @@ func TestAICLIRun(t *testing.T) {
 	}
 	first := spawns()[0]
 	if !slices.Equal(first.sent(), []string{"check the fleet"}) || slices.Contains(first.args, "--resume") ||
-		!hasArg(first.args, "--model", "claude-opus-5-5") || !hasArg(first.args, "--effort", "medium") ||
+		!hasArg(first.args, "--model", "claude-opus-5-6") || !hasArg(first.args, "--effort", "medium") ||
 		!hasArg(first.args, "--tools", "Task,WebSearch") || !hasArg(first.args, "--allowedTools", strings.Join(slices.Concat(aiMCPTools(), []string{"Task", "WebSearch"}, aiMCPNames(aiScopeTools())), ",")) || !hasArg(first.args, "--permission-mode", "dontAsk") ||
 		!hasArg(first.args, "--input-format", "stream-json") || !slices.Contains(first.args, "--include-partial-messages") {
 		t.Errorf("first spawn = %v %v", first.sent(), first.args)
@@ -259,12 +259,12 @@ func TestAICLIProcessRestart(t *testing.T) {
 	f, spawns := newCLIFixture(t, func(call *aiSpawn, emit func(string)) { cliTurns(emit, call.in) })
 	conv := f.create(map[string]any{"prompt": "hi"})
 	f.wait(conv.ID, aiIdle)
-	if rr := f.do(http.MethodPost, "/ai/conversations/"+conv.ID+"/messages", "", map[string]string{"prompt": "again", "model": "claude-sonnet-5-5"}); rr.Code != http.StatusOK {
+	if rr := f.do(http.MethodPost, "/ai/conversations/"+conv.ID+"/messages", "", map[string]string{"prompt": "again", "model": "claude-sonnet-5-6"}); rr.Code != http.StatusOK {
 		t.Fatalf("post = %d %s", rr.Code, rr.Body.String())
 	}
 	f.wait(conv.ID, aiIdle)
 	all := spawns()
-	if len(all) != 2 || !hasArg(all[1].args, "--resume", "sess-1") || !hasArg(all[1].args, "--model", "claude-sonnet-5-5") ||
+	if len(all) != 2 || !hasArg(all[1].args, "--resume", "sess-1") || !hasArg(all[1].args, "--model", "claude-sonnet-5-6") ||
 		!slices.Equal(all[0].sent(), []string{"hi"}) || !slices.Equal(all[1].sent(), []string{"again"}) {
 		t.Fatalf("spawns = %d", len(all))
 	}
@@ -371,17 +371,17 @@ func TestAICLIWarm(t *testing.T) {
 	if all := spawns(); len(all) != 1 || !slices.Equal(all[0].sent(), []string{"hi"}) || left || f.h.liveRun(aiNewChat(1)) != nil {
 		t.Fatalf("adopt: spawns = %d, new-chat slot left = %v", len(all), left)
 	}
-	if rr := f.do(http.MethodPost, "/ai/conversations/"+conv.ID+"/warm", "", map[string]string{"model": "claude-sonnet-5-5", "effort": "high"}); rr.Code != http.StatusNoContent {
+	if rr := f.do(http.MethodPost, "/ai/conversations/"+conv.ID+"/warm", "", map[string]string{"model": "claude-sonnet-5-6", "effort": "high"}); rr.Code != http.StatusNoContent {
 		t.Fatalf("warm conversation = %d %s", rr.Code, rr.Body.String())
 	}
 	waitWarm(t, f.h, conv.ID, spawns, 2)
-	if args := spawns()[1].args; !hasArg(args, "--resume", "sess-1") || !hasArg(args, "--model", "claude-sonnet-5-5") {
+	if args := spawns()[1].args; !hasArg(args, "--resume", "sess-1") || !hasArg(args, "--model", "claude-sonnet-5-6") {
 		t.Errorf("rewarm args = %v", args)
 	}
 	sonnet := conv
-	sonnet.Model, sonnet.Effort = "claude-sonnet-5-5", "high"
+	sonnet.Model, sonnet.Effort = "claude-sonnet-5-6", "high"
 	f.h.warmCLI(t.Context(), sonnet, aiCreds{}, "oat-test")
-	if rr := f.do(http.MethodPost, "/ai/conversations/"+conv.ID+"/messages", "", map[string]string{"prompt": "again", "model": "claude-sonnet-5-5", "effort": "high"}); rr.Code != http.StatusOK {
+	if rr := f.do(http.MethodPost, "/ai/conversations/"+conv.ID+"/messages", "", map[string]string{"prompt": "again", "model": "claude-sonnet-5-6", "effort": "high"}); rr.Code != http.StatusOK {
 		t.Fatalf("post = %d %s", rr.Code, rr.Body.String())
 	}
 	f.wait(conv.ID, aiIdle)
@@ -415,11 +415,11 @@ func TestAICLIWarmBusy(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if rr := f.do(http.MethodPost, "/ai/conversations/"+conv.ID+"/warm", "", map[string]string{"model": "claude-sonnet-5-5", "effort": "high"}); rr.Code != http.StatusNoContent {
+	if rr := f.do(http.MethodPost, "/ai/conversations/"+conv.ID+"/warm", "", map[string]string{"model": "claude-sonnet-5-6", "effort": "high"}); rr.Code != http.StatusNoContent {
 		t.Fatalf("warm = %d %s", rr.Code, rr.Body.String())
 	}
 	sonnet := conv
-	sonnet.Model, sonnet.Effort = "claude-sonnet-5-5", "high"
+	sonnet.Model, sonnet.Effort = "claude-sonnet-5-6", "high"
 	f.h.warmCLI(t.Context(), sonnet, aiCreds{}, "oat-test")
 	close(proceed)
 	f.wait(conv.ID, aiIdle)
@@ -731,7 +731,7 @@ func TestAISecretSubscription(t *testing.T) {
 
 func TestAICLIAdminShell(t *testing.T) {
 	t.Setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")
-	conv := aiConversation{Model: "claude-opus-5-5", Effort: "medium"}
+	conv := aiConversation{Model: "claude-opus-5-6", Effort: "medium"}
 	user := aiCLIArgs(conv, "http://127.0.0.1:1/mcp", "tok", false)
 	if !hasArg(user, "--tools", "Task,WebSearch") || !hasArg(user, "--allowedTools", strings.Join(slices.Concat(aiMCPTools(), []string{"Task", "WebSearch"}, aiMCPNames(aiScopeTools())), ",")) || strings.Contains(user[slices.Index(user, "--append-system-prompt")+1], "kubectl") {
 		t.Errorf("user args = %v", user)
@@ -755,7 +755,7 @@ func TestAICLIAdminShell(t *testing.T) {
 
 func TestAICLIModes(t *testing.T) {
 	for mode, want := range map[string]string{"": "dontAsk", aiModeDefault: "dontAsk", aiModeAuto: "auto", aiModeBypass: "bypassPermissions", aiModePlan: "dontAsk"} {
-		args := aiCLIArgs(aiConversation{Model: "claude-opus-5-5", Effort: "medium", Mode: mode}, "http://127.0.0.1:1/mcp", "tok", true)
+		args := aiCLIArgs(aiConversation{Model: "claude-opus-5-6", Effort: "medium", Mode: mode}, "http://127.0.0.1:1/mcp", "tok", true)
 		system := args[slices.Index(args, "--append-system-prompt")+1]
 		if !hasArg(args, "--permission-mode", want) || strings.Contains(system, "Bypass permissions is on") != (mode == aiModeBypass) {
 			t.Errorf("mode %q args = %v", mode, args)

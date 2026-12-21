@@ -1232,7 +1232,7 @@ function SetRegistryKeyForm({
   );
 }
 
-const defaultAI: AICfg = { enabled: false, defaultModel: "claude-opus-5-5", defaultEffort: "medium", apiKeySet: false };
+const defaultAI: AICfg = { enabled: false, defaultModel: "claude-opus-5-6", defaultEffort: "medium", apiKeySet: false };
 
 function AISection({ initial }: { initial?: AICfg }) {
   const intl = useOptionalIntl();

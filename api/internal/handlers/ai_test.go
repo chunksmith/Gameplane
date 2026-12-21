@@ -226,16 +226,16 @@ func (f *aiFixture) detail(id, user string) (aiConversation, []json.RawMessage, 
 }
 
 func toolReply(id, input string) string {
-	return `{"id":"m-` + id + `","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"tool_use","id":"` + id + `","name":"gameplane_api","input":` + input + `}],"stop_reason":"tool_use","usage":{"input_tokens":10,"output_tokens":5}}`
+	return `{"id":"m-` + id + `","type":"message","role":"assistant","model":"claude-opus-5-6","content":[{"type":"tool_use","id":"` + id + `","name":"gameplane_api","input":` + input + `}],"stop_reason":"tool_use","usage":{"input_tokens":10,"output_tokens":5}}`
 }
 
 func textReply(text, stop string) string {
-	return `{"id":"m-text","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"` + text + `"}],"stop_reason":"` + stop + `","usage":{"input_tokens":7,"output_tokens":3}}`
+	return `{"id":"m-text","type":"message","role":"assistant","model":"claude-opus-5-6","content":[{"type":"text","text":"` + text + `"}],"stop_reason":"` + stop + `","usage":{"input_tokens":7,"output_tokens":3}}`
 }
 
 func TestValidateAI(t *testing.T) {
 	out, err := validateAI([]byte(`{"enabled":true,"extra":1}`))
-	if err != nil || string(out) != `{"enabled":true,"defaultModel":"claude-opus-5-5","defaultEffort":"medium","defaultMode":"default","apiKeySet":false}` {
+	if err != nil || string(out) != `{"enabled":true,"defaultModel":"claude-opus-5-6","defaultEffort":"medium","defaultMode":"default","apiKeySet":false}` {
 		t.Fatalf("defaults = %s, %v", out, err)
 	}
 	for _, body := range []string{`{`, `{"defaultModel":"gpt"}`, `{"defaultEffort":"extreme"}`, `{"defaultMode":"yolo"}`,
@@ -409,8 +409,8 @@ func TestAIHelpers(t *testing.T) {
 }
 
 func TestAIParams(t *testing.T) {
-	p := aiParams(aiConversation{Model: "claude-opus-5-5", Effort: "high"}, nil)
-	if len(p.Betas) != 1 || p.OutputConfig.Effort != "high" || len(p.Tools) != len(aiTools)+len(aiScopeTools()) {
+	p := aiParams(aiConversation{Model: "claude-opus-5-6", Effort: "high"}, nil)
+	if len(p.Betas) != 2 || p.Thinking.OfAdaptive.BlockBinding.PrefixMismatchBehavior != "drop_block" || p.OutputConfig.Effort != "high" || len(p.Tools) != len(aiTools)+len(aiScopeTools()) {
 		t.Errorf("opus params = %+v", p)
 	}
 	if p := aiParams(aiConversation{Model: "claude-haiku-5-5", Effort: "low"}, nil); len(p.Betas) != 0 {
@@ -488,7 +488,7 @@ func TestAIRunServerConversation(t *testing.T) {
 		textReply("Done", "end_turn"),
 	)
 	conv := f.create(map[string]any{"prompt": "Change the motd", "server": "lobby", "namespace": "games"})
-	if conv.Cluster != "local" || conv.Model != "claude-opus-5-5" || conv.Effort != "medium" || conv.Title != "Change the motd" {
+	if conv.Cluster != "local" || conv.Model != "claude-opus-5-6" || conv.Effort != "medium" || conv.Title != "Change the motd" {
 		t.Fatalf("conversation = %+v", conv)
 	}
 	done := f.wait(conv.ID, aiIdle)

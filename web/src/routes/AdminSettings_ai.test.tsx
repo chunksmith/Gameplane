@@ -49,13 +49,13 @@ describe("AdminSettings AI assistant", () => {
     await userEvent.click(screen.getByRole("button", { name: /Use this key/i }));
     expect(await screen.findByText("Configured")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Default model/i }));
-    await userEvent.click(await screen.findByRole("option", { name: "Claude Sonnet 5.5" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Claude Sonnet 5.6" }));
     expect(calls).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: /^Save changes$/i }));
     await waitFor(() => expect(saved).toBeDefined());
     expect(calls).toEqual(["secret", "config"]);
     expect(secretBody).toEqual({ apiKey: "sk-ant-test" });
-    expect(saved).toEqual({ enabled: true, defaultModel: "claude-sonnet-5-5", defaultEffort: "medium", apiKeySet: true });
+    expect(saved).toEqual({ enabled: true, defaultModel: "claude-sonnet-5-6", defaultEffort: "medium", apiKeySet: true });
   });
 
   it("saves the default permission mode", async () => {
@@ -64,11 +64,11 @@ describe("AdminSettings AI assistant", () => {
       saved = await request.json();
       return new HttpResponse(null, { status: 204 });
     }));
-    await gotoAI({ enabled: true, defaultModel: "claude-opus-5-5", defaultEffort: "medium", apiKeySet: true });
+    await gotoAI({ enabled: true, defaultModel: "claude-opus-5-6", defaultEffort: "medium", apiKeySet: true });
     await userEvent.click(await screen.findByRole("button", { name: /Default permission mode/i }));
     await userEvent.click(await screen.findByRole("option", { name: "Bypass permissions" }));
     await userEvent.click(screen.getByRole("button", { name: /^Save changes$/i }));
-    await waitFor(() => expect(saved).toEqual({ enabled: true, defaultModel: "claude-opus-5-5", defaultEffort: "medium", apiKeySet: true, defaultMode: "bypassPermissions" }));
+    await waitFor(() => expect(saved).toEqual({ enabled: true, defaultModel: "claude-opus-5-6", defaultEffort: "medium", apiKeySet: true, defaultMode: "bypassPermissions" }));
   });
 
   it("removes a configured key on save", async () => {
@@ -84,7 +84,7 @@ describe("AdminSettings AI assistant", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    await gotoAI({ enabled: true, defaultModel: "claude-opus-5-5", defaultEffort: "high", apiKeySet: true });
+    await gotoAI({ enabled: true, defaultModel: "claude-opus-5-6", defaultEffort: "high", apiKeySet: true });
     expect(await screen.findByText("Configured")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^Remove$/i }));
     expect(await screen.findAllByText("Not configured")).toHaveLength(2);
@@ -92,11 +92,11 @@ describe("AdminSettings AI assistant", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Save changes$/i }));
     await waitFor(() => expect(saved).toBeDefined());
     await waitFor(() => expect(deleted).toBe(true));
-    expect(saved).toEqual({ enabled: true, defaultModel: "claude-opus-5-5", defaultEffort: "high", apiKeySet: false });
+    expect(saved).toEqual({ enabled: true, defaultModel: "claude-opus-5-6", defaultEffort: "high", apiKeySet: false });
   });
 
   it("cancels the key form without staging anything", async () => {
-    await gotoAI({ enabled: false, defaultModel: "claude-opus-5-5", defaultEffort: "medium", apiKeySet: true });
+    await gotoAI({ enabled: false, defaultModel: "claude-opus-5-6", defaultEffort: "medium", apiKeySet: true });
     await userEvent.click(await screen.findByRole("button", { name: /^Replace$/i }));
     expect(screen.getByRole("button", { name: /Use this key/i })).toBeDisabled();
     await userEvent.type(screen.getByLabelText(/API key/i), "sk-ant-other");
@@ -118,7 +118,7 @@ describe("AdminSettings AI assistant", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    await gotoAI({ enabled: true, defaultModel: "claude-opus-5-5", defaultEffort: "high", apiKeySet: true });
+    await gotoAI({ enabled: true, defaultModel: "claude-opus-5-6", defaultEffort: "high", apiKeySet: true });
     await userEvent.click(await screen.findByRole("button", { name: "Set access token" }));
     await userEvent.type(screen.getByLabelText("Codex access token"), "workspace-token");
     await userEvent.click(screen.getByRole("button", { name: "Use this token" }));
@@ -156,7 +156,7 @@ describe("AdminSettings AI assistant", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Save changes$/i }));
     await waitFor(() => expect(saved).toBeDefined());
     expect(secretBody).toEqual({ oauthToken: "sk-ant-oat01-test" });
-    expect(saved).toEqual({ enabled: false, defaultModel: "claude-opus-5-5", defaultEffort: "medium", apiKeySet: true, subscriptionSet: true });
+    expect(saved).toEqual({ enabled: false, defaultModel: "claude-opus-5-6", defaultEffort: "medium", apiKeySet: true, subscriptionSet: true });
   });
 
   it("starts a shared ChatGPT sign-in while the assistant is off and cancels it", async () => {
@@ -178,7 +178,7 @@ describe("AdminSettings AI assistant", () => {
   it("shows the shared ChatGPT sign-in as connected and disconnects it", async () => {
     let disconnected = false;
     server.use(
-      http.get("/ai/status", () => HttpResponse.json({ enabled: false, configured: false, defaultModel: "claude-opus-5-5", defaultEffort: "medium", chatgptShared: true })),
+      http.get("/ai/status", () => HttpResponse.json({ enabled: false, configured: false, defaultModel: "claude-opus-5-6", defaultEffort: "medium", chatgptShared: true })),
       http.delete("/admin/ai/chatgpt/login", () => {
         disconnected = true;
         return new HttpResponse(null, { status: 204 });

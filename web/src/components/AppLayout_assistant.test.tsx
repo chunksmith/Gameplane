@@ -30,7 +30,7 @@ describe("AppLayout assistant link", () => {
   });
 
   it("shows the Assistant link under General once enabled", async () => {
-    server.use(http.get("/ai/status", () => HttpResponse.json({ enabled: true, configured: true, defaultModel: "claude-opus-5-5", defaultEffort: "medium" })));
+    server.use(http.get("/ai/status", () => HttpResponse.json({ enabled: true, configured: true, defaultModel: "claude-opus-5-6", defaultEffort: "medium" })));
     renderWithQuery(<AppLayout />);
     const nav = await sidebarNav();
     expect(await nav.findByRole("link", { name: /Assistant/i })).toHaveAttribute("href", "/assistant");

@@ -46,7 +46,7 @@ func TestAIResumeAfterRestart(t *testing.T) {
 		if id == "finished" {
 			status = aiIdle
 		}
-		exec(`INSERT INTO ai_conversations(id, user_id, title, cluster, namespace, server, model, effort, status, error, run_id, input_tokens, output_tokens, created_at, updated_at, session_id) VALUES (?, ?, '', '', '', '', 'claude-opus-5-5', 'medium', ?, '', 'r', 0, 0, ?, ?, 'sess-2')`, id, userID, status, aiNow(), aiNow())
+		exec(`INSERT INTO ai_conversations(id, user_id, title, cluster, namespace, server, model, effort, status, error, run_id, input_tokens, output_tokens, created_at, updated_at, session_id) VALUES (?, ?, '', '', '', '', 'claude-opus-5-6', 'medium', ?, '', 'r', 0, 0, ?, ?, 'sess-2')`, id, userID, status, aiNow(), aiNow())
 	}
 
 	f.h.interrupt(t.Context())

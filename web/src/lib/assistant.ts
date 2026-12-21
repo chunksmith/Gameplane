@@ -4,10 +4,10 @@ import { api } from "@/lib/api";
 import { defineMessages, type MessageDescriptor } from "react-intl";
 
 export const ASSISTANT_MODELS: ReadonlyArray<{ id: string; label: string }> = [
-  { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+  { id: "claude-opus-5-6", label: "Claude Opus 5.6" },
+  { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" },
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
-  { id: "claude-fable-5-1", label: "Claude Fable 5.1" },
+  { id: "claude-fable-5-2", label: "Claude Fable 5.2" },
   { id: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
   { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
 ];
@@ -33,8 +33,8 @@ export interface AssistantPick {
 }
 
 export const ASSISTANT_PICKS: ReadonlyArray<{ model: string; label: string; hint: MessageDescriptor }> = [
-  { model: "claude-opus-5-5", label: "Opus 5.5", hint: PICK_MESSAGES.opus },
-  { model: "claude-sonnet-5-5", label: "Sonnet 5.5", hint: PICK_MESSAGES.sonnet },
+  { model: "claude-opus-5-6", label: "Opus 5.6", hint: PICK_MESSAGES.opus },
+  { model: "claude-sonnet-5-6", label: "Sonnet 5.6", hint: PICK_MESSAGES.sonnet },
   { model: "claude-haiku-5-5", label: "Haiku 5.5", hint: PICK_MESSAGES.haiku },
   { model: "gpt-6.3-astra", label: "GPT-6.3 Astra", hint: PICK_MESSAGES.chatgpt },
   { model: "gpt-6.2-sol", label: "GPT-6.2 Sol", hint: PICK_MESSAGES.chatgpt },

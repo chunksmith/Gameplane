@@ -16,13 +16,13 @@ const now = new Date().toISOString();
 function conv(over: Partial<AssistantConversation> = {}): AssistantConversation {
   return {
     id: "c1", userId: 1, username: "admin", title: "Edit config", cluster: "local", namespace: "games", server: "lobby",
-    model: "claude-opus-5-5", effort: "medium", mode: "default", status: "idle", error: "", inputTokens: 0, outputTokens: 0,
+    model: "claude-opus-5-6", effort: "medium", mode: "default", status: "idle", error: "", inputTokens: 0, outputTokens: 0,
     createdAt: now, updatedAt: now, ...over,
   };
 }
 
 function mockStatus(enabled = true) {
-  server.use(http.get("/ai/status", () => HttpResponse.json({ enabled, configured: true, defaultModel: "claude-opus-5-5", defaultEffort: "medium", defaultMode: "default" })));
+  server.use(http.get("/ai/status", () => HttpResponse.json({ enabled, configured: true, defaultModel: "claude-opus-5-6", defaultEffort: "medium", defaultMode: "default" })));
 }
 
 async function send(text: string) {
@@ -54,12 +54,12 @@ describe("FileAssistant", () => {
     );
     renderWithQuery(<FileAssistant scope={{}} file={file()} onClose={vi.fn()} />);
     expect(await screen.findByText("Ask the assistant to explain or change config.yml.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Model/ })).toHaveTextContent("Opus 5.5");
+    expect(screen.getByRole("button", { name: /Model/ })).toHaveTextContent("Opus 5.6");
     expect(screen.getByRole("button", { name: /Effort/ })).toHaveTextContent("Medium");
     await userEvent.click(screen.getByRole("button", { name: /Model/ }));
-    await userEvent.click(screen.getByRole("option", { name: /Sonnet 5.5/ }));
+    await userEvent.click(screen.getByRole("option", { name: /Sonnet 5.6/ }));
     await send("Set the delay to 3");
-    await waitFor(() => expect(body.model).toBe("claude-sonnet-5-5"));
+    await waitFor(() => expect(body.model).toBe("claude-sonnet-5-6"));
     expect(body.effort).toBe("medium");
     expect(String(body.prompt)).toContain("Current content:\n```\ndelay: 0\n");
   });

@@ -27,7 +27,7 @@ func TestAIModelPreference(t *testing.T) {
 	if rr := f.do(http.MethodGet, "/ai/status", "", nil); !strings.Contains(rr.Body.String(), `"defaultModel":"claude-haiku-5-5"`) {
 		t.Errorf("model changed by effort = %s", rr.Body.String())
 	}
-	if rr := f.do(http.MethodGet, "/ai/status", "bob", nil); !strings.Contains(rr.Body.String(), `"defaultModel":"claude-opus-5-5"`) || !strings.Contains(rr.Body.String(), `"defaultEffort":"medium"`) {
+	if rr := f.do(http.MethodGet, "/ai/status", "bob", nil); !strings.Contains(rr.Body.String(), `"defaultModel":"claude-opus-5-6"`) || !strings.Contains(rr.Body.String(), `"defaultEffort":"medium"`) {
 		t.Errorf("bob status = %s", rr.Body.String())
 	}
 	if rr := f.do(http.MethodPut, "/ai/model", "", map[string]any{"model": "gpt-6.3-astra"}); rr.Code != http.StatusNoContent {
@@ -43,11 +43,11 @@ func TestAIModelPreference(t *testing.T) {
 
 func TestAIModelDefaults(t *testing.T) {
 	f := newAIFixture(t, true)
-	if rr := f.do(http.MethodGet, "/ai/status", "", nil); !strings.Contains(rr.Body.String(), `"models":["claude-opus-5-5","claude-sonnet-5-5","claude-haiku-5-5","claude-fable-5-1"]`) {
+	if rr := f.do(http.MethodGet, "/ai/status", "", nil); !strings.Contains(rr.Body.String(), `"models":["claude-opus-5-6","claude-sonnet-5-6","claude-haiku-5-5","claude-fable-5-2"]`) {
 		t.Errorf("connected claude models = %s", rr.Body.String())
 	}
 	f.h.key = func(context.Context) (string, bool) { return "", false }
-	if rr := f.do(http.MethodGet, "/ai/status", "", nil); !strings.Contains(rr.Body.String(), `"models":[]`) || !strings.Contains(rr.Body.String(), `"defaultModel":"claude-opus-5-5"`) {
+	if rr := f.do(http.MethodGet, "/ai/status", "", nil); !strings.Contains(rr.Body.String(), `"models":[]`) || !strings.Contains(rr.Body.String(), `"defaultModel":"claude-opus-5-6"`) {
 		t.Errorf("no provider status = %s", rr.Body.String())
 	}
 	if rr := f.do(http.MethodPost, "/ai/conversations", "", map[string]any{"prompt": "hi"}); rr.Code != http.StatusServiceUnavailable {
@@ -79,7 +79,7 @@ func TestAIModelGuards(t *testing.T) {
 	if err := aiCheckPDF("gpt-6.3-astra", pdf); err == nil {
 		t.Error("gpt accepted a PDF attachment")
 	}
-	if err := aiCheckPDF("claude-opus-5-5", pdf); err != nil {
+	if err := aiCheckPDF("claude-opus-5-6", pdf); err != nil {
 		t.Errorf("claude rejected a PDF attachment: %v", err)
 	}
 }

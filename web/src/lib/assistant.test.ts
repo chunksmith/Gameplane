@@ -38,7 +38,7 @@ describe("assistant helpers", () => {
     expect(callLabel({ type: "tool_use", input: { method: "get", path: "/servers/a/files/read", query: { path: "/x" } } })).toBe("GET /servers/a/files/read?path=%2Fx");
     expect(callLabel({ type: "tool_use", input: { method: "POST", path: "/servers/a:restart" } })).toBe("POST /servers/a:restart");
     expect(callLabel({ type: "tool_use" })).toBe("");
-    expect(modelLabel("claude-opus-5-5")).toBe("Claude Opus 5.5");
+    expect(modelLabel("claude-opus-5-6")).toBe("Claude Opus 5.6");
     expect(modelLabel("custom-model")).toBe("custom-model");
   });
 

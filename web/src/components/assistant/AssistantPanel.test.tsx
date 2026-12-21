@@ -13,7 +13,7 @@ const now = new Date().toISOString();
 function conv(over: Partial<AssistantConversation> = {}): AssistantConversation {
   return {
     id: "c1", userId: 1, username: "admin", title: "Change the motd", cluster: "local", namespace: "games", server: "lobby",
-    model: "claude-opus-5-5", effort: "medium", mode: "default", status: "idle", error: "", inputTokens: 1200, outputTokens: 34,
+    model: "claude-opus-5-6", effort: "medium", mode: "default", status: "idle", error: "", inputTokens: 1200, outputTokens: 34,
     createdAt: now, updatedAt: now, ...over,
   };
 }
@@ -26,7 +26,7 @@ const toolUse = (id: string, method: string, path: string, extra: Record<string,
 function mockAssistant(opts: { enabled?: boolean; configured?: boolean; list?: AssistantConversation[]; detail?: AssistantDetail }) {
   server.use(
     http.get("/ai/status", () => HttpResponse.json({
-      enabled: opts.enabled ?? true, configured: opts.configured ?? true, defaultModel: "claude-opus-5-5", defaultEffort: "medium",
+      enabled: opts.enabled ?? true, configured: opts.configured ?? true, defaultModel: "claude-opus-5-6", defaultEffort: "medium",
     })),
     http.get("/ai/conversations", () => HttpResponse.json(opts.list ?? [])),
     http.get("/ai/conversations/:id", () => HttpResponse.json(opts.detail)),
@@ -107,7 +107,7 @@ describe("AssistantPanel", () => {
     expect(screen.getByText(/"new_string": "motd=Hi"/)).toBeInTheDocument();
     expect(screen.getByText("ok")).toBeInTheDocument();
     expect(screen.getByText("You are not allowed to edit files on lobby.")).toBeInTheDocument();
-    expect(screen.getByText("Claude Opus 5.5 · medium")).toBeInTheDocument();
+    expect(screen.getByText("Claude Opus 5.6 · medium")).toBeInTheDocument();
     expect(screen.getByText("1,234 tokens")).toBeInTheDocument();
   });
 

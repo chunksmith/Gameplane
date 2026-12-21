@@ -26,7 +26,7 @@ import { ServerDetailPage } from "./ServerDetail";
 
 function mockServer(enabled: boolean) {
   server.use(
-    http.get("/ai/status", () => HttpResponse.json({ enabled, configured: true, defaultModel: "claude-opus-5-5", defaultEffort: "medium" })),
+    http.get("/ai/status", () => HttpResponse.json({ enabled, configured: true, defaultModel: "claude-opus-5-6", defaultEffort: "medium" })),
     http.get("/servers/alpha", () => HttpResponse.json(makeServer({ metadata: { namespace: "team-b" }, status: { phase: "Running" } }))),
     http.get("/servers/:name/access", () => HttpResponse.json({
       target: { cluster: "eu", namespace: "team-b", name: "alpha" },

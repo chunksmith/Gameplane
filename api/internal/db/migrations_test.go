@@ -382,3 +382,27 @@ func TestSharedMigrations_IncludeSessionDigestReset(t *testing.T) {
 		t.Error("014_sessions_digest_reset.sql not found in shared migrations")
 	}
 }
+
+func TestMigrate_ReplacesRetiredClaudeModels(t *testing.T) {
+	s := newRBACStore(t)
+	ctx := t.Context()
+	for _, stmt := range []string{
+		`INSERT INTO ai_conversations(id, user_id, title, cluster, namespace, server, model, effort, status, error, run_id, input_tokens, output_tokens, created_at, updated_at) VALUES ('c', 1, '', '', '', '', 'claude-sonnet-5-5', 'medium', 'idle', '', '', 0, 0, '', '')`,
+		`INSERT INTO config(key, value) VALUES ('ai', '{"enabled":true,"defaultModel":"claude-opus-5-5"}')`,
+		`DELETE FROM schema_migrations WHERE version = '030_claude_5_6_models.sql'`,
+	} {
+		if _, err := s.DB.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	var model, config string
+	if err := s.DB.QueryRowContext(ctx, `SELECT c.model, f.value FROM ai_conversations c, config f WHERE c.id = 'c' AND f.key = 'ai'`).Scan(&model, &config); err != nil {
+		t.Fatalf("read migrated rows: %v", err)
+	}
+	if model != "claude-sonnet-5-6" || config != `{"enabled":true,"defaultModel":"claude-opus-5-6"}` {
+		t.Errorf("model = %q, config = %q", model, config)
+	}
+}

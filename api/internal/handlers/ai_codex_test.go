@@ -35,7 +35,7 @@ func TestCodexSubscription(t *testing.T) {
 	if !strings.Contains(status, `"configured":true`) || !strings.Contains(status, `"defaultModel":"gpt-6.3-astra"`) || strings.Contains(status, "workspace-token") {
 		t.Fatalf("Codex-only status: %s", status)
 	}
-	if rr := f.do(http.MethodPost, "/ai/warm", "", map[string]string{"model": "claude-sonnet-5-5"}); rr.Code != 503 {
+	if rr := f.do(http.MethodPost, "/ai/warm", "", map[string]string{"model": "claude-sonnet-5-6"}); rr.Code != 503 {
 		t.Fatal("Codex credential accepted for Claude")
 	}
 	writeCodexLogin(t, f.h.codex.home(1))
