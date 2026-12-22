@@ -704,3 +704,18 @@ func TestNormalizeTimestamp_ConvertsNaive(t *testing.T) {
 		})
 	}
 }
+
+func TestOpen_SQLiteKeepsTempDataInMemory(t *testing.T) {
+	store, err := Open(t.Context(), "sqlite", "file:"+filepath.Join(t.TempDir(), "gameplane.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer store.Close()
+	var got int
+	if err := store.DB.QueryRowContext(t.Context(), `PRAGMA temp_store`).Scan(&got); err != nil {
+		t.Fatalf("read temp_store: %v", err)
+	}
+	if got != 2 {
+		t.Errorf("temp_store = %d, want 2 (MEMORY): the API pod has no writable temp directory", got)
+	}
+}

@@ -65,7 +65,7 @@ func Open(ctx context.Context, driver, dsn string) (*Store, error) {
 		// Read-only transactions stay deferred. withSQLiteBusyTimeout always
 		// leaves a query string, and the driver reads the first _txlock value,
 		// so a _txlock already in the configured DSN still wins.
-		dsn += "&_txlock=immediate"
+		dsn += "&_txlock=immediate&_pragma=temp_store(MEMORY)"
 
 		db, err := sql.Open("sqlite", dsn)
 		if err != nil {
