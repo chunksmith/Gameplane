@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	kubefake "k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/GameplanePanel/gameplane/api/internal/audit"
 	"github.com/GameplanePanel/gameplane/api/internal/auth"
@@ -277,6 +279,23 @@ func mountHomeClientRoutes(t *testing.T, r chi.Router, home *kube.Client, reg *k
 	MountRegistrySecrets(r, home, controlNS)
 	MountAISecret(r, home, controlNS)
 	MountMavenIntegration(r, home, controlNS)
+	MountAI(t.Context(), r, store, auth.NewSessionStore(store), r, home, controlNS, audit.New(store))
+}
+
+func assertAIReadsOnlyOwnCredentials(t *testing.T, home *kube.Client, dynamicBefore, typedBefore int, user int64, route string) {
+	t.Helper()
+	if n := len(home.Dynamic.(*dynamicfake.FakeDynamicClient).Actions()) - dynamicBefore; n != 0 {
+		t.Errorf("%s: home dynamic client saw %d API calls, want 0", route, n)
+	}
+	allowed := []string{aiSecretName, codexSecret, AILinearKeys{}.name(user)}
+	for _, action := range home.Typed.(*kubefake.Clientset).Actions()[typedBefore:] {
+		get, ok := action.(k8stesting.GetAction)
+		if !ok || action.GetVerb() != "get" || action.GetResource().Resource != "secrets" ||
+			action.GetNamespace() != "gameplane-system" || !slices.Contains(allowed, get.GetName()) {
+			t.Errorf("%s: home client saw %s %s in %q, want only reads of the caller's assistant credentials",
+				route, action.GetVerb(), action.GetResource().Resource, action.GetNamespace())
+		}
+	}
 }
 
 // TestHomeClientMounts_ServeHomeClusterOnly calls every route of the
@@ -286,8 +305,10 @@ func mountHomeClientRoutes(t *testing.T, r chi.Router, home *kube.Client, reg *k
 // permission check for that cluster and must answer 501 from the handler;
 // the other routes need a cluster-wide grant and answer 403. Registry-backed
 // Pod streams are mounted alongside them and must query only the remote
-// client. Discovery may list central registration metadata; every other request
-// leaves the home-cluster client untouched.
+// client. Discovery may list central registration metadata. Assistant routes
+// belong to the caller, not to a cluster, and may read only the assistant
+// credentials the caller may use. Every other request leaves the home-cluster
+// client untouched.
 func TestHomeClientMounts_ServeHomeClusterOnly(t *testing.T) {
 	const remote = "remote-1"
 	home := fakeKubeClient()
@@ -318,6 +339,18 @@ func TestHomeClientMounts_ServeHomeClusterOnly(t *testing.T) {
 	err := chi.Walk(r, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		routes++
 		path := routeParam.ReplaceAllString(route, "alpha")
+		if strings.HasPrefix(path, "/ai/") {
+			dynamicBefore := len(home.Dynamic.(*dynamicfake.FakeDynamicClient).Actions())
+			typedBefore := len(home.Typed.(*kubefake.Clientset).Actions())
+			req := httptest.NewRequestWithContext(auth.WithUser(t.Context(), remoteOnly), method, path+"?cluster="+remote, nil)
+			rr := httptest.NewRecorder()
+			r.ServeHTTP(rr, req)
+			if rr.Code >= http.StatusInternalServerError {
+				t.Errorf("%s %s?cluster=%s: got %d: %s", method, path, remote, rr.Code, rr.Body)
+			}
+			assertAIReadsOnlyOwnCredentials(t, home, dynamicBefore, typedBefore, remoteOnly.ID, method+" "+path)
+			return nil
+		}
 		want := http.StatusForbidden
 		discovery := method == http.MethodGet && strings.TrimSuffix(path, "/") == "/clusters"
 		if discovery {
