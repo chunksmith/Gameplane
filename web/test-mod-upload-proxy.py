@@ -49,7 +49,7 @@ def main():
     ingress_mib = int(re.search(r'proxy-body-size:\s*"(\d+)m"', (ROOT / "charts/gameplane/values.yaml").read_text())[1])
     assert nginx_mib == ingress_mib == request_mib, (nginx_mib, ingress_mib, request_mib)
     assert file_mib < request_mib, "default file needs room for multipart framing"
-    image = re.findall(r'^FROM (nginxinc/\S+)', (ROOT / "web/Dockerfile").read_text(), re.M)[0]
+    image = re.findall(r'^FROM (nginx:\S+)', (ROOT / "web/Dockerfile").read_text(), re.M)[0]
     sink = ThreadingHTTPServer(("127.0.0.1", 0), UploadSink)
     threading.Thread(target=sink.serve_forever, daemon=True).start()
     name = "gameplane-upload-" + uuid.uuid4().hex
