@@ -1,4 +1,4 @@
-go 1.26.0
+go 1.27.3
 
 use (
 	./agent
@@ -14,8 +14,8 @@ use (
 	./operator
 	./sentinel
 	./svcutil
-	./telemetryschema
 	./telemetry-receiver
+	./telemetryschema
 	./test/e2e
 	./tunnel
 )

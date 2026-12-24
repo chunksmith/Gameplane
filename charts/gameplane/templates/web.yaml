@@ -28,7 +28,7 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 101            # the nginx user in nginx-unprivileged
+        runAsUser: 101            # the nginx user in the web image
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: web
@@ -50,7 +50,7 @@ spec:
           volumeMounts:
             # With readOnlyRootFilesystem, every path nginx writes at start
             # must be an emptyDir: the entrypoint renders the config into
-            # conf.d (envsubst), nginx-unprivileged writes its pid to /tmp,
+            # conf.d (envsubst), nginx writes its pid to /tmp,
             # and proxy/temp bodies go under /var/cache/nginx and /var/run.
             - { name: conf, mountPath: /etc/nginx/conf.d }
             - { name: tmp, mountPath: /tmp }

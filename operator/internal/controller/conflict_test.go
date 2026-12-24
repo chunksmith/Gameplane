@@ -24,8 +24,8 @@ func TestRequeueOnConflict(t *testing.T) {
 		wantRes ctrl.Result
 		wantErr bool
 	}{
-		{name: "conflict becomes quiet requeue", res: keep, err: conflict, wantRes: ctrl.Result{Requeue: true}},
-		{name: "wrapped conflict becomes quiet requeue", res: keep, err: fmt.Errorf("update status: %w", conflict), wantRes: ctrl.Result{Requeue: true}},
+		{name: "conflict becomes quiet requeue", res: keep, err: conflict, wantRes: ctrl.Result{RequeueAfter: time.Second}},
+		{name: "wrapped conflict becomes quiet requeue", res: keep, err: fmt.Errorf("update status: %w", conflict), wantRes: ctrl.Result{RequeueAfter: time.Second}},
 		{name: "other error passes through", res: keep, err: other, wantRes: keep, wantErr: true},
 		{name: "nil error passes result through", res: keep, err: nil, wantRes: keep},
 	}

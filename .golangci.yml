@@ -57,6 +57,9 @@ linters:
       - path: (^|/)internal/mods/mods\.go$
         linters: [gosec]
         text: "G302"
+      - path: (^|/)internal/mods/mods\.go$
+        linters: [gosec]
+        text: "G703"
       # The agent creates directories on a volume shared with the game container,
       # which runs as a different uid (65532 vs the game's). On templates without an
       # fsGroup it reaches the volume only via the "other" bits, so 0o750 directories

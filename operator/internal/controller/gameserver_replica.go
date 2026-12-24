@@ -51,7 +51,7 @@ func (r *GameServerReconciler) reconcileStatefulSetReplica(ctx context.Context, 
 	if gs.Annotations[wipeGuardAnnotation] != "" || pendingWipe(gs) {
 		if err := r.reconcileWipe(ctx, gs, &tmpl); err != nil {
 			if apierrors.IsConflict(err) {
-				return ctrl.Result{Requeue: true}, nil
+				return ctrl.Result{RequeueAfter: time.Second}, nil
 			}
 			return ctrl.Result{}, fmt.Errorf("reconcile data wipe: %w", err)
 		}

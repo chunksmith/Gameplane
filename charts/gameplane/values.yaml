@@ -44,7 +44,7 @@ crds:
     # retag to a private mirror for air-gapped installs (needed at upgrade
     # time, and also on an install over CRDs an earlier, uninstalled release
     # left behind — a genuinely fresh first install doesn't run the hook).
-    image: registry.k8s.io/kubectl:v1.36.3
+    image: registry.k8s.io/kubectl:v1.36.8
     # Pull policy for the kubectl image above. Kept separate from image.pullPolicy
     # so tracking :edge components (image.pullPolicy=Always) doesn't force a
     # re-pull of this pinned tag on every upgrade.
@@ -838,7 +838,7 @@ localStorage:
   provisionerName: gameplane.local/local-path
   path: /var/lib/gameplane
   reclaimPolicy: Retain
-  image: rancher/local-path-provisioner:v0.0.36
+  image: rancher/local-path-provisioner:v0.0.39
   helperImage: busybox:1.38.0
 
 # Git repositories (spec 029): each Repository runs a repo agent pod (agent binary plus git).
@@ -848,9 +848,9 @@ repositories:
   build:
     images:
       # {jdk} is replaced with the Job's JDK (17, 21 or 25). Tags verified for all three.
-      maven: "maven:3.9.11-eclipse-temurin-{jdk}"
-      # Gradle 8.14.3 has no jdk25 tag; 9.9.2 has jdk17, jdk21 and jdk25.
-      gradle: "gradle:9.9.2-jdk{jdk}"
+      maven: "maven:3.10.3-eclipse-temurin-{jdk}"
+      # Gradle 8.14.3 has no jdk25 tag; 9.9.4 has jdk17, jdk21 and jdk25.
+      gradle: "gradle:9.9.4-jdk{jdk}"
     resources:
       requests: { cpu: 500m, memory: 768Mi }
       limits: { cpu: "2", memory: 2Gi }
@@ -865,9 +865,9 @@ mavenRepository:
   enabled: true
   image:
     repository: dzikoysk/reposilite
-    tag: "3.5.28"
+    tag: "3.6.9"
   # Image for the token bootstrap hook. Needs kubectl, curl and jq; retag for air-gapped installs.
-  bootstrapImage: alpine/k8s:1.36.6
+  bootstrapImage: alpine/k8s:1.36.8
   storage:
     size: 10Gi
     storageClassName: ""

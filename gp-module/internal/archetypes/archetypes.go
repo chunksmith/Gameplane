@@ -183,7 +183,7 @@ func AllArchetypes() map[string]ArchetypeDefinition {
 			ID:           "java",
 			Title:        "Java Application Server",
 			Description:  "JVM-based game server (Minecraft, etc.) with automatic memory heap calculation and RCON support",
-			DefaultImage: "eclipse-temurin:21-jre-jammy@sha256:0d5bba8111956f2f01fbf9c054238e55e09f58ea9fc3a3b5c6e838ebdcbb636d",
+			DefaultImage: "eclipse-temurin:21-jre-jammy@sha256:c49679030e6d840bd2ec87f6f0fe4bef44f788db4b80128c2b09f71563aa1a7f",
 			DefaultPorts: []PortDef{
 				{Name: "game", ContainerPort: 25565, Protocol: "TCP", Advertise: true},
 				{Name: "rcon", ContainerPort: 25575, Protocol: "TCP", Advertise: false},

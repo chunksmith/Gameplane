@@ -111,6 +111,20 @@ reaches `1.0.0`. Pre-1.0 minor versions may contain breaking changes.
   Default operator installations keep Helm's native CRD lifecycle; existing
   CRDs and their custom resources are retained when a profile omits them.
 
+### Security
+
+- **Dependencies:** Go modules move to Go 1.27 and pick up fixes for
+  GO-2026-7051 (`golang.org/x/net`), GO-2026-6974 (`otel/trace`), GO-2026-6865
+  (`klauspost/compress`) and four cosign verification advisories
+  (`cosign/v3` 3.1.7). The dashboard and website npm packages are updated too.
+- **Java images (CVE-2026-114938):** the Maven repository (Reposilite 3.6.9),
+  the Maven and Gradle build images and the `minecraft-java` module (2.10.1)
+  use patched JDKs.
+- **Web image:** based on `nginx` 1.31.11, since `nginx-unprivileged` stopped at
+  the vulnerable 1.31.7. It still runs as uid 101 on port 8080.
+- **Chart and tunnel images:** `kubectl` 1.36.8, `local-path-provisioner`
+  0.0.39, `alpine/k8s` 1.36.8, Tailscale 1.106.6, frp 0.72.1, Alpine 3.25.
+
 ### Upgrade Notes
 
 - **Standalone panel/API:** run the central panel with Docker Compose or the

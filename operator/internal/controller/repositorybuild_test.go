@@ -76,7 +76,7 @@ func TestRenderMavenSettingsProfileOnlyWithRepository(t *testing.T) {
 }
 
 func TestNewBuildJobWriteTokenOnlyWhenPublishing(t *testing.T) {
-	r := &RepositoryBuildReconciler{MavenImage: "maven:3.9.11-eclipse-temurin-{jdk}", MavenURL: "http://gameplane-maven.test.svc:8080", Deadline: 1800}
+	r := &RepositoryBuildReconciler{MavenImage: "maven:3.10.3-eclipse-temurin-{jdk}", MavenURL: "http://gameplane-maven.test.svc:8080", Deadline: 1800}
 	build := &gameplanev1alpha1.RepositoryBuild{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "lfln-build-1",
@@ -87,7 +87,7 @@ func TestNewBuildJobWriteTokenOnlyWhenPublishing(t *testing.T) {
 	}
 
 	job := r.newBuildJob(build, build.Name)
-	if image := job.Spec.Template.Spec.Containers[0].Image; image != "maven:3.9.11-eclipse-temurin-21" {
+	if image := job.Spec.Template.Spec.Containers[0].Image; image != "maven:3.10.3-eclipse-temurin-21" {
 		t.Fatalf("image = %q, want JDK substituted", image)
 	}
 	if !hasEnvVar(job.Spec.Template.Spec.Containers[0].Env, "GAMEPLANE_MAVEN_WRITE_TOKEN") {

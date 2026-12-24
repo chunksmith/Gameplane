@@ -368,7 +368,7 @@ func (r *ModuleReconciler) finalize(ctx context.Context, mod *gameplanev1alpha1.
 		}
 		// Don't release the finalizer; requeue so we re-check after the
 		// user removes the GameServers.
-		return ctrl.Result{Requeue: true}, nil
+		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}
 
 	// Delete the materialized GameTemplate. SetControllerReference would
@@ -423,7 +423,7 @@ func (r *ModuleReconciler) markPending(ctx context.Context, mod *gameplanev1alph
 	if uerr := r.updateStatusIfChanged(ctx, mod, before); uerr != nil {
 		return ctrl.Result{}, uerr
 	}
-	return ctrl.Result{Requeue: true}, nil
+	return ctrl.Result{RequeueAfter: time.Second}, nil
 }
 
 func (r *ModuleReconciler) markFailed(ctx context.Context, mod *gameplanev1alpha1.Module, reason string, err error) (ctrl.Result, error) {

@@ -28,6 +28,6 @@ jobs:
         with:
           key-suffix: vuln-weekly
       - name: install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
       - name: govulncheck every go.work module
         run: ./hack/govulncheck-all.sh

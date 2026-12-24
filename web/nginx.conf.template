@@ -1,6 +1,6 @@
 # nginx config for the Gameplane dashboard pod.
 #
-# This is a *.template: the nginxinc/nginx-unprivileged image runs envsubst
+# This is a *.template: the official nginx image runs envsubst
 # over /etc/nginx/templates/*.template at boot, so ${API_UPSTREAM} and
 # ${NGINX_RESOLVER} below are substituted from the environment (API_UPSTREAM
 # is set by the Helm chart to the in-cluster API service; NGINX_RESOLVER is

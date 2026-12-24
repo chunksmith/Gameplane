@@ -18,6 +18,10 @@ describe("theme boot script", () => {
     dom.window.document.head.appendChild(script);
   }
 
+  function removeMatchMedia(window: Window) {
+    delete (window as unknown as { matchMedia?: typeof window.matchMedia }).matchMedia;
+  }
+
   describe("applies stored preference", () => {
     it("should apply stored 'dark' preference", () => {
       const dom = new JSDOM(
@@ -133,9 +137,7 @@ describe("theme boot script", () => {
 
       // No stored preference
       // Remove matchMedia
-      runBootScript(dom, (window) => {
-        delete (window as unknown as { matchMedia?: typeof window.matchMedia }).matchMedia;
-      });
+      runBootScript(dom, removeMatchMedia);
 
       const { window } = dom;
       // Should keep the default dark
@@ -311,13 +313,13 @@ describe("theme boot script", () => {
       const dom = makeDom();
       const { window } = dom;
       window.localStorage.setItem("gameplane-theme-prefs", "{not valid json");
-      expect(() => runBootScript(dom)).not.toThrow();
+      expect(() => runBootScript(dom, removeMatchMedia)).not.toThrow();
 
       const root = window.document.documentElement;
       expect(root.dataset.themePreset).toBe("pink");
       expect(root.dataset.themeType).toBe("preset");
       expect(root.dataset.customCss).toBe("off");
-      // No matchMedia in jsdom and no legacy key: markup default dark is kept.
+      // No matchMedia and no legacy key: markup default dark is kept.
       expect(root.classList.contains("dark")).toBe(true);
       expect(root.dataset.theme).toBe("dark");
       expect(window.document.getElementById("gameplane-custom-css")).toBeNull();
@@ -326,7 +328,7 @@ describe("theme boot script", () => {
     it("falls back cleanly to pink/preset/system defaults when the cache is absent", () => {
       const dom = makeDom();
       const { window } = dom;
-      expect(() => runBootScript(dom)).not.toThrow();
+      expect(() => runBootScript(dom, removeMatchMedia)).not.toThrow();
 
       const root = window.document.documentElement;
       expect(root.dataset.themePreset).toBe("pink");

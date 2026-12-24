@@ -405,7 +405,7 @@ different copy under the old owner. See [operator operation recovery](../docs/op
 - **Responsibility:** Run one Job per RepositoryBuild in the cluster, next to the repository's working copy, and copy the Job outcome into the build's status. Uncommitted changes are built.
 - **Queueing:** at most one active build per repository. A later build stays `Queued` until the earlier one ends. The API also answers 409, so the queue is only a safety net. Cancelling deletes the CR instead of ending in a phase.
 - **Placement:** the working copy volume is RWO, so the Job mounts `<repo>-data` at `/repo` and `<repo>-build-cache` at `/cache`. It has required `podAffinity` to the repo agent pod: selector `app.kubernetes.io/name=gameplane-repo` and `app.kubernetes.io/instance=<repo>`, `topologyKey: kubernetes.io/hostname`.
-- **Images:** Maven uses `--build-maven-image` (default `maven:3.9.11-eclipse-temurin-{jdk}`), Gradle uses `--build-gradle-image` (default `gradle:9.9.2-jdk{jdk}`). `{jdk}` is replaced with the JDK version. A project with `gradlew` uses its wrapper.
+- **Images:** Maven uses `--build-maven-image` (default `maven:3.10.3-eclipse-temurin-{jdk}`), Gradle uses `--build-gradle-image` (default `gradle:9.9.4-jdk{jdk}`). `{jdk}` is replaced with the JDK version. A project with `gradlew` uses its wrapper.
 - **Build Secret `<build>`:** owned by the build, with keys `build.sh`, `settings.xml` (an `activeByDefault` profile that adds the Gameplane repository), `gameplane.gradle` (an `init.d` script that adds it to `repositories` and, when publishing, to `publishing.repositories`), `read-token` and `write-token`. Tokens come from the control-namespace Secrets `gameplane-maven-read` and `gameplane-maven-write`. `write-token` is rendered only when `publish` is true.
 - **Steps:**
   1. Build: Maven runs `mvn <args>` (default `-B clean package`); Gradle runs `gradle <args>` (default `build`).
@@ -487,8 +487,8 @@ different copy under the old owner. See [operator operation recovery](../docs/op
 | `--capture-default-max-duration-seconds` | int64 | `300` | Default maximum duration (seconds) for a single capture when the request does not provide an explicit `maxDuration`. 5-minute default. |
 | `--capture-default-max-size-bytes` | int64 | `5368709120` | Default maximum file size (bytes) for a single capture when the request does not provide an explicit `maxSize`. 5 GiB default. |
 | `--repo-agent-image` | string | `ghcr.io/gameplanepanel/gameplane/repo-agent:dev`, or `GAMEPLANE_REPO_AGENT_IMAGE` env | Repo agent image (agent binary plus the `git` CLI, `agent/Dockerfile.repo`) run by Repository StatefulSets; chart `repositories.agentImage`. |
-| `--build-maven-image` | string | `maven:3.9.11-eclipse-temurin-{jdk}` | Maven build Job image; `{jdk}` is replaced with the JDK version. Chart `repositories.build.images.maven`. |
-| `--build-gradle-image` | string | `gradle:9.9.2-jdk{jdk}` | Gradle build Job image; `{jdk}` is replaced with the JDK version. Chart `repositories.build.images.gradle`. |
+| `--build-maven-image` | string | `maven:3.10.3-eclipse-temurin-{jdk}` | Maven build Job image; `{jdk}` is replaced with the JDK version. Chart `repositories.build.images.maven`. |
+| `--build-gradle-image` | string | `gradle:9.9.4-jdk{jdk}` | Gradle build Job image; `{jdk}` is replaced with the JDK version. Chart `repositories.build.images.gradle`. |
 | `--build-cpu-request` | string | `500m` | CPU request of build Jobs. Chart `repositories.build.resources`. |
 | `--build-memory-request` | string | `768Mi` | Memory request of build Jobs. Chart `repositories.build.resources`. |
 | `--build-cpu-limit` | string | `2` | CPU limit of build Jobs. Chart `repositories.build.resources`. |

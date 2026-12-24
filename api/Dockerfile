@@ -35,9 +35,9 @@ RUN mkdir -p /out/data /out/keys && chmod 0700 /out/keys && chown 65532:65532 /o
 
 FROM buildpack-deps:trixie-curl AS claude
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-ARG CLAUDE_CODE_VERSION=2.1.354
+ARG CLAUDE_CODE_VERSION=2.1.358
 ARG CODEX_VERSION=0.177.4
-ARG KUBECTL_VERSION=1.37.1
+ARG KUBECTL_VERSION=1.37.4
 ARG TARGETARCH
 RUN case "${TARGETARCH}" in \
         amd64) arch=x64; digest="DRvCCqRt4krDATyxcEYVHHniCshGkSlDOAyZXp0APe1y9F3ZFlDnNKZSnGVtQVUPhjR/h5t4GeT8jCp/kUnfFw==" ;; \

@@ -55,7 +55,7 @@ fi
 # v2 release binaries work with the in-container Go version. The
 # .golangci.yml has been migrated from v1 to v2 schema (v2 introduces new
 # linters and removes deprecated ones).
-GOLANGCI_VERSION="v2.12.2"
+GOLANGCI_VERSION="v2.14.0"
 GOLANGCI_BIN="/go/bin/golangci-lint"
 if ! "$GOLANGCI_BIN" --version 2>/dev/null | grep -qE 'version v?2\.'; then
 	log "installing golangci-lint ${GOLANGCI_VERSION}"

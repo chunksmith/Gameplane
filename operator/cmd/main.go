@@ -302,9 +302,9 @@ func main() {
 			"Empty (default) uses the cluster's default StorageClass. "+
 			"Applies when a GameServer does not explicitly set spec.storage.storageClassName.")
 
-	flag.StringVar(&buildMavenImage, "build-maven-image", "maven:3.9.11-eclipse-temurin-{jdk}",
+	flag.StringVar(&buildMavenImage, "build-maven-image", "maven:3.10.3-eclipse-temurin-{jdk}",
 		"Image for Maven repository builds. {jdk} is replaced with the build's JDK version.")
-	flag.StringVar(&buildGradleImage, "build-gradle-image", "gradle:9.9.2-jdk{jdk}",
+	flag.StringVar(&buildGradleImage, "build-gradle-image", "gradle:9.9.4-jdk{jdk}",
 		"Image for Gradle repository builds. {jdk} is replaced with the build's JDK version.")
 	flag.StringVar(&buildCPURequest, "build-cpu-request", "500m", "CPU request for repository build pods.")
 	flag.StringVar(&buildMemoryRequest, "build-memory-request", "768Mi", "Memory request for repository build pods.")
