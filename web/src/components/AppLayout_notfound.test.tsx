@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { renderWithQuery } from "@/test/render";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -19,7 +19,7 @@ describe("AppLayout on the 404 route", () => {
   it("shows a fixed 'Page not found' breadcrumb instead of the unknown URL segments", async () => {
     renderWithQuery(<AppLayout />);
     const crumbs = await screen.findByRole("navigation", { name: "Breadcrumb" });
-    expect(crumbs).toHaveTextContent("gameplane");
+    await waitFor(() => expect(crumbs).toHaveTextContent("gameplane"));
     expect(crumbs).toHaveTextContent("Page not found");
     expect(crumbs).not.toHaveTextContent("definitely");
   });
