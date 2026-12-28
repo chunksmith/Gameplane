@@ -79,7 +79,7 @@
     "postcss": "^8.5.35",
     "sharp": "^0.35.6",
     "tailwindcss": "^4.3.3",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.0.0",
     "vitest-websocket-mock": "^0.8.0"
